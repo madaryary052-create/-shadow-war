@@ -692,6 +692,33 @@ async def name_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"✅ اسمت شد: {new_name}")
 
 
+async def backup_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/backup — فایل داده‌های بازی را برای خودت می‌فرستد (فقط مدیر)."""
+    if update.effective_user.id != OWNER_ID:
+        await update.message.reply_text("این دستور فقط برای مدیر رباته.")
+        return
+    save_data()
+    if not os.path.exists(DATA_FILE):
+        await update.message.reply_text("هنوز داده‌ای نیست.")
+        return
+    with open(DATA_FILE, "rb") as f:
+        await update.message.reply_document(f, filename="countries.json")
+    await update.message.reply_text("این رو نگه دار؛ برای برگرداندنش، فایل رو همین‌جا بفرست.")
+
+
+async def restore_doc(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """فایل countries.json فرستاده‌شده توسط مدیر را برمی‌گرداند."""
+    if update.effective_user.id != OWNER_ID:
+        return
+    doc = update.message.document
+    if not doc or not (doc.file_name or "").endswith(".json"):
+        return
+    f = await doc.get_file()
+    await f.download_to_drive(DATA_FILE)
+    reload()
+    await update.message.reply_text("✅ داده‌ها برگشت.")
+
+
 async def attack_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     reload()
     msg = update.message
@@ -773,6 +800,8 @@ def main():
     app.add_handler(CommandHandler("newcode", newcode_cmd))
     app.add_handler(CommandHandler("name", name_cmd))
     app.add_handler(CommandHandler("appurl", appurl_cmd))
+    app.add_handler(CommandHandler("backup", backup_cmd))
+    app.add_handler(MessageHandler(filters.Document.ALL, restore_doc))
     app.add_handler(MessageHandler(
         filters.TEXT & filters.Regex(r"^\s*(پنل بازی|پنل|بازی|پایتخت|کشورم)\s*$"), panel_cmd))
     app.add_handler(MessageHandler(
