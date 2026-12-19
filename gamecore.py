@@ -39,6 +39,51 @@ RANKS = [(0, "تازه‌کار"), (500, "سرباز"), (1500, "سرجوخه"), 
          (10000, "ستوان"), (25000, "سروان")]
 
 
+DB_URL = os.environ.get("DATABASE_URL")
+
+
+def _pg():
+    import psycopg2
+    url = DB_URL
+    if "sslmode" not in url:
+        url += ("&" if "?" in url else "?") + "sslmode=require"
+    conn = psycopg2.connect(url)
+    conn.autocommit = True
+    return conn
+
+
+def db_init():
+    conn = _pg()
+    cur = conn.cursor()
+    cur.execute("CREATE TABLE IF NOT EXISTS kv (k text primary key, v text)")
+    conn.close()
+
+
+def db_load(key):
+    conn = _pg()
+    cur = conn.cursor()
+    cur.execute("SELECT v FROM kv WHERE k=%s", (key,))
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        return {}
+    try:
+        return json.loads(row[0])
+    except Exception:
+        return {}
+
+
+def db_save(key, value):
+    conn = _pg()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO kv (k, v) VALUES (%s, %s) "
+        "ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v",
+        (key, json.dumps(value, ensure_ascii=False)),
+    )
+    conn.close()
+
+
 def _read(path):
     if os.path.exists(path):
         try:
@@ -49,27 +94,38 @@ def _read(path):
     return {}
 
 
-DATA = _read(DATA_FILE)
-GIFTS = _read(GIFTS_FILE)
+read_json = _read
+
+
+if DB_URL:
+    db_init()
+    DATA = db_load("data")
+    GIFTS = db_load("gifts")
+else:
+    DATA = _read(DATA_FILE)
+    GIFTS = _read(GIFTS_FILE)
 
 
 def reload():
-    """خواندن دوباره از فایل (تا تغییرات ربات و مینی‌اپ با هم هماهنگ بمانند)."""
-    fresh = _read(DATA_FILE)
+    """خواندن دوباره از ذخیره‌گاه."""
+    fresh = db_load("data") if DB_URL else _read(DATA_FILE)
     DATA.clear()
     DATA.update(fresh)
     return DATA
 
 
-read_json = _read
-
-
 def save_data():
+    if DB_URL:
+        db_save("data", DATA)
+        return
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(DATA, f, ensure_ascii=False)
 
 
 def save_gifts():
+    if DB_URL:
+        db_save("gifts", GIFTS)
+        return
     with open(GIFTS_FILE, "w", encoding="utf-8") as f:
         json.dump(GIFTS, f, ensure_ascii=False)
 

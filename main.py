@@ -698,9 +698,8 @@ async def backup_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("این دستور فقط برای مدیر رباته.")
         return
     save_data()
-    if not os.path.exists(DATA_FILE):
-        await update.message.reply_text("هنوز داده‌ای نیست.")
-        return
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(DATA, f, ensure_ascii=False)
     with open(DATA_FILE, "rb") as f:
         await update.message.reply_document(f, filename="countries.json")
     await update.message.reply_text("این رو نگه دار؛ برای برگرداندنش، فایل رو همین‌جا بفرست.")
@@ -715,7 +714,14 @@ async def restore_doc(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     f = await doc.get_file()
     await f.download_to_drive(DATA_FILE)
-    reload()
+    try:
+        fresh = json.load(open(DATA_FILE, encoding="utf-8"))
+    except Exception:
+        await update.message.reply_text("فایل خراب بود.")
+        return
+    DATA.clear()
+    DATA.update(fresh)
+    save_data()
     await update.message.reply_text("✅ داده‌ها برگشت.")
 
 
