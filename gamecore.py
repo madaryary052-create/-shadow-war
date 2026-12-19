@@ -55,33 +55,94 @@ def _pg():
 def db_init():
     conn = _pg()
     cur = conn.cursor()
+    cur.execute("CREATE TABLE IF NOT EXISTS players (uid text primary key, data text)")
+    cur.execute("CREATE TABLE IF NOT EXISTS stats (uid text primary key, owner text, "
+                "country text, income bigint, power bigint, cities int)")
     cur.execute("CREATE TABLE IF NOT EXISTS kv (k text primary key, v text)")
     conn.close()
 
 
-def db_load(key):
+def db_load_player(uid):
     conn = _pg()
     cur = conn.cursor()
-    cur.execute("SELECT v FROM kv WHERE k=%s", (key,))
+    cur.execute("SELECT data FROM players WHERE uid=%s", (str(uid),))
     row = cur.fetchone()
     conn.close()
     if not row:
-        return {}
+        return None
     try:
         return json.loads(row[0])
     except Exception:
-        return {}
+        return None
 
 
-def db_save(key, value):
+def db_save_player(uid, pl):
+    conn = _pg()
+    cur = conn.cursor()
+    payload = json.dumps(pl, ensure_ascii=False)
+    cur.execute(
+        "INSERT INTO players (uid, data) VALUES (%s, %s) "
+        "ON CONFLICT (uid) DO UPDATE SET data = EXCLUDED.data",
+        (str(uid), payload),
+    )
+    try:
+        inc = city_income(pl) if pl.get("country") else 0
+        pw = army_power(pl)
+        cities = len(pl.get("built", []))
+    except Exception:
+        inc, pw, cities = 0, 0, 0
+    cur.execute(
+        "INSERT INTO stats (uid, owner, country, income, power, cities) "
+        "VALUES (%s, %s, %s, %s, %s, %s) "
+        "ON CONFLICT (uid) DO UPDATE SET owner=EXCLUDED.owner, country=EXCLUDED.country, "
+        "income=EXCLUDED.income, power=EXCLUDED.power, cities=EXCLUDED.cities",
+        (str(uid), pl.get("owner") or "", pl.get("country") or "", inc, pw, cities),
+    )
+    conn.close()
+
+
+def db_load_all_players():
+    conn = _pg()
+    cur = conn.cursor()
+    cur.execute("SELECT data FROM players")
+    rows = cur.fetchall()
+    conn.close()
+    out = {}
+    for r in rows:
+        try:
+            pl = json.loads(r[0])
+        except Exception:
+            continue
+        out[str(pl.get("_uid", ""))] = pl
+    return out
+
+
+def db_all_players():
+    conn = _pg()
+    cur = conn.cursor()
+    cur.execute("SELECT uid, data FROM players")
+    rows = cur.fetchall()
+    conn.close()
+    out = {}
+    for uid, d in rows:
+        try:
+            out[uid] = json.loads(d)
+        except Exception:
+            pass
+    return out
+
+
+def db_stats(order_col, limit=10):
+    if order_col not in ("income", "power"):
+        order_col = "income"
     conn = _pg()
     cur = conn.cursor()
     cur.execute(
-        "INSERT INTO kv (k, v) VALUES (%s, %s) "
-        "ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v",
-        (key, json.dumps(value, ensure_ascii=False)),
-    )
+        "SELECT uid, owner, country, income, power, cities FROM stats "
+        "WHERE country <> '' ORDER BY " + order_col + " DESC LIMIT %s", (limit,))
+    rows = cur.fetchall()
     conn.close()
+    return rows
 
 
 def _read(path):
@@ -97,18 +158,46 @@ def _read(path):
 read_json = _read
 
 
+def db_migrate_kv():
+    """داده‌های نسخهٔ قبلی (توی جدول kv) را به جدول بازیکن‌ها منتقل می‌کند."""
+    conn = _pg()
+    cur = conn.cursor()
+    cur.execute("SELECT v FROM kv WHERE k=%s", ("data",))
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        return
+    try:
+        blob = json.loads(row[0])
+    except Exception:
+        return
+    for uid, pl in blob.items():
+        if db_load_player(uid) is None:
+            db_save_player(uid, pl)
+    conn = _pg()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM kv WHERE k=%s", ("data",))
+    conn.close()
+
+
 if DB_URL:
     db_init()
-    DATA = db_load("data")
-    GIFTS = db_load("gifts")
+    db_migrate_kv()
+    DATA = {}
+    GIFTS = _read(GIFTS_FILE)
 else:
     DATA = _read(DATA_FILE)
     GIFTS = _read(GIFTS_FILE)
 
 
+DIRTY = set()
+
+
 def reload():
-    """خواندن دوباره از ذخیره‌گاه."""
-    fresh = db_load("data") if DB_URL else _read(DATA_FILE)
+    """در حالت دیتابیس لازم نیست؛ هر بازیکن موقع لود از دیتابیس خوانده می‌شود."""
+    if DB_URL:
+        return DATA
+    fresh = _read(DATA_FILE)
     DATA.clear()
     DATA.update(fresh)
     return DATA
@@ -116,7 +205,11 @@ def reload():
 
 def save_data():
     if DB_URL:
-        db_save("data", DATA)
+        for uid in list(DIRTY):
+            pl = DATA.get(uid)
+            if pl is not None:
+                db_save_player(uid, pl)
+        DIRTY.clear()
         return
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(DATA, f, ensure_ascii=False)
@@ -124,7 +217,7 @@ def save_data():
 
 def save_gifts():
     if DB_URL:
-        db_save("gifts", GIFTS)
+        open(GIFTS_FILE, "w", encoding="utf-8").write(json.dumps(GIFTS, ensure_ascii=False))
         return
     with open(GIFTS_FILE, "w", encoding="utf-8") as f:
         json.dump(GIFTS, f, ensure_ascii=False)
@@ -143,9 +236,16 @@ def get_player(uid):
     key = str(uid)
     p = DATA.get(key)
     if p is None:
-        p = new_player()
+        if DB_URL:
+            p = db_load_player(key)
+        if p is None:
+            p = new_player()
+            DATA[key] = p
+            DIRTY.add(key)
+            save_data()
+            return p
         DATA[key] = p
-        save_data()
+    DIRTY.add(key)
     for k, d in (("built", []), ("villages", {}), ("sources", {}),
                  ("units", {}), ("planes", {}), ("holds", []), ("lost", [])):
         if not isinstance(p.get(k), type(d)):
@@ -475,6 +575,17 @@ def do_attack(att_uid, def_uid):
     return "\n".join(lines)
 
 def leaderboard_text():
+    if DB_URL:
+        st = db_stats("income", 10)
+        if not st:
+            return "هنوز کسی بازی رو شروع نکرده 🏆"
+        lines = ["🏆 برترین‌های کشورها", ""]
+        for i, (uid, owner, country, inc, pw, cities) in enumerate(st, 1):
+            fl = WORLD.get(country, {}).get("f", "")
+            medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}.")
+            lines.append(f"{medal} {owner or 'بدون نام'} — {fl} {country} | "
+                         f"{fmt(inc)} در ساعت | {cities} شهر | ⚔️ {pw:,}")
+        return "\n".join(lines)
     rows = []
     for uid_key, pl in DATA.items():
         if not pl.get("country"):
@@ -497,6 +608,17 @@ def leaderboard_text():
     return "\n".join(lines)
 
 def army_top_text():
+    if DB_URL:
+        st = db_stats("power", 10)
+        st = [r for r in st if r[4] > 0]
+        if not st:
+            return "هنوز هیچ ارتشی ساخته نشده ⚔️"
+        lines = ["🏆 برترین ارتش‌ها", ""]
+        for i, (uid, owner, country, inc, pw, cities) in enumerate(st[:10], 1):
+            fl = WORLD.get(country, {}).get("f", "")
+            medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}.")
+            lines.append(f"{medal} {owner or 'بدون نام'} — {fl} {country} | ⚔️ {pw:,}")
+        return "\n".join(lines)
     rows = []
     for uid_key, pl in DATA.items():
         if not pl.get("country"):
