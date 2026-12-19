@@ -692,6 +692,23 @@ async def name_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"✅ اسمت شد: {new_name}")
 
 
+async def resetall_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/resetall — پاک کردن همهٔ بازیکن‌ها (فقط مدیر)."""
+    if update.effective_user.id != OWNER_ID:
+        return
+    DATA.clear()
+    if DB_URL:
+        import gamecore as _gc
+        with _gc._DB_LOCK:
+            conn = _gc._pg()
+            cur = conn.cursor()
+            cur.execute("DELETE FROM players")
+            cur.execute("DELETE FROM stats")
+    else:
+        save_data()
+    await update.message.reply_text("✅ همهٔ بازیکن‌ها پاک شدن؛ بازی از صفر شروع می‌شه.")
+
+
 async def backup_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """/backup — فایل داده‌های بازی را برای خودت می‌فرستد (فقط مدیر)."""
     if update.effective_user.id != OWNER_ID:
@@ -807,6 +824,7 @@ def main():
     app.add_handler(CommandHandler("name", name_cmd))
     app.add_handler(CommandHandler("appurl", appurl_cmd))
     app.add_handler(CommandHandler("backup", backup_cmd))
+    app.add_handler(CommandHandler("resetall", resetall_cmd))
     app.add_handler(MessageHandler(filters.Document.ALL, restore_doc))
     app.add_handler(MessageHandler(
         filters.TEXT & filters.Regex(r"^\s*(پنل بازی|پنل|بازی|پایتخت|کشورم)\s*$"), panel_cmd))
