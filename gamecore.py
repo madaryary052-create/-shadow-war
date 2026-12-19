@@ -42,14 +42,28 @@ RANKS = [(0, "تازه‌کار"), (500, "سرباز"), (1500, "سرجوخه"), 
 DB_URL = os.environ.get("DATABASE_URL")
 
 
+import threading
+
+_CONN = None
+_DB_LOCK = threading.Lock()
+
+
 def _pg():
+    """اتصال دائمی به دیتابیس (برای سرعت)."""
+    global _CONN
     import psycopg2
+    if _CONN is not None:
+        try:
+            if getattr(_CONN, "closed", 0) == 0:
+                return _CONN
+        except Exception:
+            pass
     url = DB_URL
     if "sslmode" not in url:
         url += ("&" if "?" in url else "?") + "sslmode=require"
-    conn = psycopg2.connect(url)
-    conn.autocommit = True
-    return conn
+    _CONN = psycopg2.connect(url)
+    _CONN.autocommit = True
+    return _CONN
 
 
 def db_init():
@@ -59,15 +73,14 @@ def db_init():
     cur.execute("CREATE TABLE IF NOT EXISTS stats (uid text primary key, owner text, "
                 "country text, income bigint, power bigint, cities int)")
     cur.execute("CREATE TABLE IF NOT EXISTS kv (k text primary key, v text)")
-    conn.close()
 
 
 def db_load_player(uid):
-    conn = _pg()
-    cur = conn.cursor()
-    cur.execute("SELECT data FROM players WHERE uid=%s", (str(uid),))
-    row = cur.fetchone()
-    conn.close()
+    with _DB_LOCK:
+        conn = _pg()
+        cur = conn.cursor()
+        cur.execute("SELECT data FROM players WHERE uid=%s", (str(uid),))
+        row = cur.fetchone()
     if not row:
         return None
     try:
@@ -77,6 +90,11 @@ def db_load_player(uid):
 
 
 def db_save_player(uid, pl):
+    with _DB_LOCK:
+        _save_player_locked(uid, pl)
+
+
+def _save_player_locked(uid, pl):
     conn = _pg()
     cur = conn.cursor()
     payload = json.dumps(pl, ensure_ascii=False)
@@ -98,7 +116,6 @@ def db_save_player(uid, pl):
         "income=EXCLUDED.income, power=EXCLUDED.power, cities=EXCLUDED.cities",
         (str(uid), pl.get("owner") or "", pl.get("country") or "", inc, pw, cities),
     )
-    conn.close()
 
 
 def db_load_all_players():
@@ -106,7 +123,6 @@ def db_load_all_players():
     cur = conn.cursor()
     cur.execute("SELECT data FROM players")
     rows = cur.fetchall()
-    conn.close()
     out = {}
     for r in rows:
         try:
@@ -122,7 +138,6 @@ def db_all_players():
     cur = conn.cursor()
     cur.execute("SELECT uid, data FROM players")
     rows = cur.fetchall()
-    conn.close()
     out = {}
     for uid, d in rows:
         try:
@@ -141,7 +156,6 @@ def db_stats(order_col, limit=10):
         "SELECT uid, owner, country, income, power, cities FROM stats "
         "WHERE country <> '' ORDER BY " + order_col + " DESC LIMIT %s", (limit,))
     rows = cur.fetchall()
-    conn.close()
     return rows
 
 
@@ -164,7 +178,6 @@ def db_migrate_kv():
     cur = conn.cursor()
     cur.execute("SELECT v FROM kv WHERE k=%s", ("data",))
     row = cur.fetchone()
-    conn.close()
     if not row:
         return
     try:
@@ -177,7 +190,6 @@ def db_migrate_kv():
     conn = _pg()
     cur = conn.cursor()
     cur.execute("DELETE FROM kv WHERE k=%s", ("data",))
-    conn.close()
 
 
 if DB_URL:
