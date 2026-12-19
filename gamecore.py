@@ -1,0 +1,545 @@
+# -*- coding: utf-8 -*-
+# منطق مشترک ربات و مینیاپ
+
+import json
+import os
+import time
+
+from world import WORLD, ORDER
+
+DATA_FILE = "countries.json"
+GIFTS_FILE = "giftcodes.json"
+
+VERSION = "20"
+OWNER_ID = 8797582237
+START_MONEY = 5_000_000
+TAX_OPTIONS = [0, 5, 10, 15, 20, 25, 30]
+
+TIERS = [(800_000, 40_000), (1_500_000, 85_000), (4_000_000, 250_000),
+         (10_000_000, 700_000), (22_000_000, 1_700_000), (80_000_000, 7_000_000)]
+
+VILLAGE_FACTORS = [0.18, 0.24, 0.30]
+VILLAGE_PAYBACK = 18
+
+SOURCE_INCOME_PER_LEVEL = 6_000
+SOURCE_MAX_LEVEL = 10
+SOURCE_COSTS = [20_000, 24_000, 29_000, 35_000, 42_000, 50_000, 60_000, 72_000, 85_000, 100_000]
+
+CITY_AREA = [3_000, 5_000, 8_000, 12_000, 18_000, 30_000]
+VILLAGE_AREA = 500
+ATTACK_COOLDOWN = 2 * 3600
+BARRACKS_COST = 5_000_000
+UNIT_COST = 1_000_000
+AIRPORT_COST = 10_000_000
+PLANE_COST = 4_000_000
+UNIT_POWER = 100
+PLANE_POWER = 500
+
+RANKS = [(0, "تازه‌کار"), (500, "سرباز"), (1500, "سرجوخه"), (4000, "گروهبان"),
+         (10000, "ستوان"), (25000, "سروان")]
+
+
+def _read(path):
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+
+DATA = _read(DATA_FILE)
+GIFTS = _read(GIFTS_FILE)
+
+
+def reload():
+    """خواندن دوباره از فایل (تا تغییرات ربات و مینی‌اپ با هم هماهنگ بمانند)."""
+    fresh = _read(DATA_FILE)
+    DATA.clear()
+    DATA.update(fresh)
+    return DATA
+
+
+read_json = _read
+
+
+def save_data():
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(DATA, f, ensure_ascii=False)
+
+
+def save_gifts():
+    with open(GIFTS_FILE, "w", encoding="utf-8") as f:
+        json.dump(GIFTS, f, ensure_ascii=False)
+
+def new_player(name="کشور من"):
+    return {
+        "name": name, "owner": "", "coins": START_MONEY, "country": None,
+        "built": [], "villages": {}, "sources": {},
+        "barracks": False, "airport": False, "units": {}, "planes": {},
+        "holds": [], "lost": [], "last_attack": 0,
+        "pop": 0, "satisfaction": 0, "welfare": 0, "health": 0,
+        "tax": 0, "spent": 0, "last": time.time(), "v": 14,
+    }
+
+def get_player(uid):
+    key = str(uid)
+    p = DATA.get(key)
+    if p is None:
+        p = new_player()
+        DATA[key] = p
+        save_data()
+    for k, d in (("built", []), ("villages", {}), ("sources", {}),
+                 ("units", {}), ("planes", {}), ("holds", []), ("lost", [])):
+        if not isinstance(p.get(k), type(d)):
+            p[k] = d
+    p.setdefault("country", None)
+    p.setdefault("last_attack", 0)
+    p.setdefault("barracks", False)
+    p.setdefault("airport", False)
+    p.setdefault("spent", 0)
+    p.setdefault("last", time.time())
+    p.setdefault("tax", 0)
+    p.setdefault("pop", 0)
+    p.setdefault("satisfaction", 0)
+    p.setdefault("welfare", 0)
+    p.setdefault("health", 0)
+    p.setdefault("v", 14)
+    return p
+
+def cdata(p):
+    return WORLD[p["country"]]
+
+def cities(p):
+    """[(نام، قیمت، درآمد ساعتی), ...] شش شهر کشور"""
+    return [(n,) + TIERS[i] for i, n in enumerate(cdata(p)["c"])]
+
+def village_names(p, ci):
+    return cdata(p)["v"][cities(p)[ci][0]]
+
+def source_names(p):
+    return cdata(p)["s"]
+
+def unit_names(p):
+    return cdata(p)["u"]
+
+def plane_names(p):
+    return cdata(p)["p"]
+
+def flag(p):
+    return cdata(p)["f"]
+
+def rank_of(pop):
+    r = RANKS[0][1]
+    for limit, title in RANKS:
+        if pop >= limit:
+            r = title
+    return r
+
+def parcel_name(country, ci, vi):
+    cs = [(n,) + TIERS[i] for i, n in enumerate(WORLD[country]["c"])]
+    cname = cs[ci][0]
+    if vi is None or vi < 0:
+        return cname
+    return f"{WORLD[country]['v'][cname][vi]} ({cname})"
+
+def parcel_income(country, ci, vi):
+    inc = TIERS[ci][1]
+    if vi is None or vi < 0:
+        return inc
+    return int(inc * VILLAGE_FACTORS[vi])
+
+def parcel_area(ci, vi):
+    if vi is None or vi < 0:
+        return CITY_AREA[ci]
+    return VILLAGE_AREA
+
+def holds_income(p):
+    return sum(parcel_income(h["country"], h["ci"], h.get("vi", -1))
+               for h in p.get("holds", []))
+
+def country_area(p):
+    if not p["country"]:
+        return 0
+    a = sum(CITY_AREA[i] for i in p["built"])
+    for bought in p["villages"].values():
+        a += VILLAGE_AREA * len(bought)
+    a += sum(parcel_area(h["ci"], h.get("vi", -1)) for h in p.get("holds", []))
+    return a
+
+def village_info(p, ci, vi):
+    city_name, _, city_inc = cities(p)[ci]
+    inc = int(city_inc * VILLAGE_FACTORS[vi])
+    return village_names(p, ci)[vi], inc * VILLAGE_PAYBACK, inc
+
+def villages_income(p):
+    total = 0
+    for ci_key, bought in p["villages"].items():
+        ci = int(ci_key)
+        if ci >= len(cities(p)):
+            continue
+        for vi in bought:
+            if vi < 3:
+                total += village_info(p, ci, vi)[2]
+    return total
+
+def source_level(p, ci, si):
+    return p["sources"].get(f"{ci}:{si}", 0)
+
+def source_cost(level):
+    if level >= SOURCE_MAX_LEVEL:
+        return None
+    return SOURCE_COSTS[level]
+
+def sources_income(p):
+    total = 0
+    for ci in p["built"]:
+        for si in range(2):
+            total += source_level(p, ci, si) * SOURCE_INCOME_PER_LEVEL
+    return total
+
+def army_power(p):
+    u = sum((p.get("units") or {}).values()) * UNIT_POWER
+    pl = sum((p.get("planes") or {}).values()) * PLANE_POWER
+    return u + pl + (5000 if p.get("barracks") else 0) + (10000 if p.get("airport") else 0)
+
+def city_income(p):
+    if not p["country"]:
+        return 0
+    base = (sum(cities(p)[i][2] for i in p.get("built", [])) + villages_income(p)
+            + sources_income(p) + holds_income(p))
+    return int(base * (1 + p["tax"] / 200))
+
+def accrue(p):
+    now = time.time()
+    hours = (now - p["last"]) / 3600
+    if hours > 0:
+        p["coins"] += int(city_income(p) * hours)
+        p["last"] = now
+
+def fmt(n):
+    n = int(n)
+    if n >= 1_000_000_000:
+        return f"{n / 1_000_000_000:g}B"
+    if n >= 1_000_000:
+        v = n / 1_000_000
+        return f"{v:.1f}M".replace(".0M", "M")
+    if n >= 1_000:
+        return f"{n / 1_000:.0f}K"
+    return str(n)
+
+def panel_text(p):
+    if not p["country"]:
+        return "برای شروع، کشورت را انتخاب کن:"
+    return "\n".join([
+        f"{flag(p)} کشور: {p['country']} — 👤 {p.get('owner') or 'بدون نام'}",
+        f"🏙 مرکز: {p['name']}",
+        f"درجه | {rank_of(p['pop'])}",
+        f"جمعیت: {p['pop']:,}",
+        f"رضایت: {p['satisfaction']}% — رفاه: {p['welfare']}% — سلامت: {p['health']}%",
+        f"مالیات: {p['tax']}%",
+        f"شهرها: {len(p['built'])} از {len(cities(p))}",
+        f"🌍 مساحت: {country_area(p):,} کیلومتر مربع",
+        f"درآمد ساعتی: {fmt(city_income(p))} سکه",
+        f"💰 موجودی: {fmt(p['coins'])} سکه",
+        f"⚔️ قدرت ارتش: {army_power(p):,}",
+    ])
+
+def city_villages_text(p, ci):
+    name, _, city_inc = cities(p)[ci]
+    bought = p["villages"].get(str(ci), [])
+    lines = [f"🏘 روستاهای {name}", f"درآمد شهر: {fmt(city_inc)} در ساعت", ""]
+    for vi in range(3):
+        vn, price, inc = village_info(p, ci, vi)
+        mark = "✅" if vi in bought else "▫️"
+        lines.append(f"{mark} {vn} — {fmt(price)} (ساعتی {fmt(inc)})")
+    lines += ["", f"💰 موجودی: {fmt(p['coins'])} سکه"]
+    return "\n".join(lines)
+
+def city_sources_text(p, ci):
+    name = cities(p)[ci][0]
+    lines = [f"🏭 منابع درآمد {name}", ""]
+    for si, sname in enumerate(source_names(p)):
+        lvl = source_level(p, ci, si)
+        inc = lvl * SOURCE_INCOME_PER_LEVEL
+        nxt = "MAX" if lvl >= SOURCE_MAX_LEVEL else fmt(source_cost(lvl))
+        lines.append(f"{sname}: لول {lvl} از {SOURCE_MAX_LEVEL} — درآمد {fmt(inc)} — ارتقا: {nxt}")
+    lines += ["", f"💰 موجودی: {fmt(p['coins'])} سکه"]
+    return "\n".join(lines)
+
+def army_text(p):
+    lines = [f"⚔️ ارتش {p['country']} {flag(p)}", ""]
+    lines.append("پادگان: " + ("✅ ساخته شد" if p["barracks"] else "❌ ساخته نشده"))
+    if p["barracks"]:
+        for i, un in enumerate(unit_names(p)):
+            lines.append(f"  • {un}: {p['units'].get(str(i), 0)} عدد")
+    lines.append("فرودگاه: " + ("✅ ساخته شد" if p["airport"] else "❌ ساخته نشده"))
+    if p["airport"]:
+        for i, pl in enumerate(plane_names(p)):
+            lines.append(f"  • {pl}: {p['planes'].get(str(i), 0)} عدد")
+    lines += ["", f"قدرت کل: {army_power(p):,}",
+              f"💰 موجودی: {fmt(p['coins'])} سکه"]
+    return "\n".join(lines)
+
+def war_text(p):
+    lines = [f"🌍 سرزمین {p['country']} {flag(p)}", "",
+             f"مساحت: {country_area(p):,} کیلومتر مربع",
+             f"⚔️ قدرت ارتش: {army_power(p):,}", ""]
+    if p.get("holds"):
+        lines.append("🚩 بخش‌های اشغال‌شده توسط تو:")
+        for h in p["holds"]:
+            lines.append(f"  • {parcel_name(h['country'], h['ci'], h.get('vi', -1))} "
+                         f"(از {DATA.get(str(h['from']), {}).get('owner') or 'بدون نام'})")
+        lines.append("")
+    else:
+        lines.append("🚩 بخش اشغال‌شده‌ای نداری.")
+    if p.get("lost"):
+        lines.append("💔 بخش‌های از دست رفته:")
+        for l in p["lost"]:
+            lines.append(f"  • {parcel_name(l['country'], l['ci'], l.get('vi', -1))} "
+                         f"(دست {DATA.get(str(l['by']), {}).get('owner') or 'بدون نام'})")
+        lines.append("")
+    else:
+        lines.append("💔 چیزی از دست ندادی.")
+    ready = max(0, int(ATTACK_COOLDOWN - (time.time() - p.get("last_attack", 0))))
+    if ready > 0:
+        lines.append(f"⏳ حمله بعدی: {ready // 60 + 1} دقیقه دیگر")
+    lines += ["", "برای حمله: روی پیام حریف ریپلای کن و بنویس «حمله»",
+              "هرکس ارتش قوی‌تری داشته باشد برنده است و بخشی از سرزمین، پول و نیروهای بازنده را می‌برد."]
+    return "\n".join(lines)
+
+def seize(loser, loser_uid, winner_uid):
+    """یک بخش از بازنده را به برنده می‌دهد."""
+    parcels = []
+    for ci_key in sorted(loser["villages"], key=lambda x: int(x)):
+        vs = loser["villages"][ci_key]
+        if vs:
+            vi = max(vs)
+            vs.remove(vi)
+            parcels.append({"country": loser["country"], "ci": int(ci_key), "vi": vi,
+                            "from": loser_uid})
+            loser["lost"].append({"country": loser["country"], "ci": int(ci_key), "vi": vi,
+                                  "by": winner_uid})
+            return parcels
+    if loser["built"]:
+        ci = min(loser["built"])
+        loser["built"].remove(ci)
+        parcels.append({"country": loser["country"], "ci": ci, "vi": -1, "from": loser_uid})
+        loser["lost"].append({"country": loser["country"], "ci": ci, "vi": -1, "by": winner_uid})
+        for vi in loser["villages"].pop(str(ci), []):
+            parcels.append({"country": loser["country"], "ci": ci, "vi": vi, "from": loser_uid})
+            loser["lost"].append({"country": loser["country"], "ci": ci, "vi": vi,
+                                  "by": winner_uid})
+    return parcels
+
+def restore_lost(owner, other_uid):
+    """بخش‌هایی که دیگر دیگران از او گرفته‌اند را پس می‌گیرد."""
+    back = []
+    keep = []
+    for l in owner["lost"]:
+        if str(l["by"]) == str(other_uid):
+            back.append(l)
+            if l.get("vi", -1) < 0:
+                if l["ci"] not in owner["built"]:
+                    owner["built"].append(l["ci"])
+                owner["built"] = sorted(set(owner["built"]))
+            else:
+                vs = owner["villages"].setdefault(str(l["ci"]), [])
+                if l["vi"] not in vs:
+                    vs.append(l["vi"])
+        else:
+            keep.append(l)
+    owner["lost"] = keep
+    return back
+
+def do_attack(att_uid, def_uid):
+    a = get_player(att_uid)
+    d = get_player(def_uid)
+    if not a["country"] or not d["country"]:
+        return "هر دو طرف باید اول کشورشون رو انتخاب کرده باشن."
+    accrue(a)
+    accrue(d)
+    wait = int(ATTACK_COOLDOWN - (time.time() - a.get("last_attack", 0)))
+    if wait > 0:
+        mins = wait // 60 + 1
+        return f"⏳ هنوز زوده برای حمله بعدی — {mins} دقیقه دیگر می‌تونی حمله کنی."
+    ap, dp = army_power(a), army_power(d)
+    an = a.get("owner") or "بدون نام"
+    dn = d.get("owner") or "بدون نام"
+    a["last_attack"] = time.time()
+    if ap == dp:
+        save_data()
+        return (f"⚔️ {an} به {dn} حمله کرد ولی قدرتشون برابر بود ({ap:,}) — جنگی رخ نداد.\n"
+                "شاید نیاز به سرباز یا هواپیمای بیشتری داری.")
+    if ap > dp:
+        winner, loser, w_uid, l_uid, w_name, l_name = a, d, att_uid, def_uid, an, dn
+    else:
+        winner, loser, w_uid, l_uid, w_name, l_name = d, a, def_uid, att_uid, dn, an
+    lines = [f"⚔️ نبرد! {an} به {dn} حمله کرد",
+             f"قدرت {an}: {ap:,} | قدرت {dn}: {dp:,}",
+             f"🏆 برنده: {w_name}", ""]
+    # نیروها
+    for k in list(loser["units"]):
+        cnt = loser["units"][k]
+        if cnt > 0:
+            loser["units"][k] = max(0, cnt - max(1, cnt // 5))
+    for k in list(loser["planes"]):
+        cnt = loser["planes"][k]
+        if cnt > 0:
+            loser["planes"][k] = max(0, cnt - max(1, cnt // 10))
+    # پول
+    cut = int(loser["coins"] * 0.1)
+    if cut > 0:
+        loser["coins"] -= cut
+        winner["coins"] += cut
+        lines.append(f"💰 {fmt(cut)} سکه از بازنده به برنده رفت")
+    # پس گرفتن سرزمین‌های اشغال‌شده
+    if winner is a:
+        back = restore_lost(a, def_uid)
+        if back:
+            for h in list(d["holds"]):
+                if str(h.get("from")) == str(att_uid):
+                    d["holds"].remove(h)
+            lines.append("🔙 بخش‌های از دست رفته‌ات پس گرفته شد: "
+                         + "، ".join(parcel_name(x["country"], x["ci"], x.get("vi", -1))
+                                     for x in back))
+    # یک بخش از بازنده
+    parcels = seize(loser, l_uid, w_uid)
+    if parcels:
+        for pr in parcels:
+            winner["holds"].append(pr)
+        lines.append("🚩 اشغال شد: " + "، ".join(
+            parcel_name(pr["country"], pr["ci"], pr.get("vi", -1)) for pr in parcels))
+    else:
+        lines.append("این بازیکن سرزمینی برای گرفتن نداشت.")
+    lines.append("")
+    lines.append(f"قدرت جدید {w_name}: {army_power(winner):,} | قدرت جدید {l_name}: {army_power(loser):,}")
+    save_data()
+    return "\n".join(lines)
+
+def leaderboard_text():
+    rows = []
+    for uid_key, pl in DATA.items():
+        if not pl.get("country"):
+            continue
+        inc = city_income(pl)
+        if inc <= 0 and not pl.get("built"):
+            continue
+        rows.append((inc, pl))
+    rows.sort(key=lambda x: x[0], reverse=True)
+    if not rows:
+        return "هنوز کسی بازی رو شروع نکرده 🏆"
+    lines = ["🏆 برترین‌های کشورها", ""]
+    for i, (inc, pl) in enumerate(rows[:10], 1):
+        who = pl.get("owner") or "بدون نام"
+        fl = WORLD.get(pl.get("country"), {}).get("f", "")
+        medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}.")
+        lines.append(f"{medal} {who} — {fl} {pl.get('country','')} | "
+                     f"{fmt(inc)} در ساعت | {len(pl.get('built', []))} شهر | "
+                     f"⚔️ {army_power(pl):,}")
+    return "\n".join(lines)
+
+def army_top_text():
+    rows = []
+    for uid_key, pl in DATA.items():
+        if not pl.get("country"):
+            continue
+        pw = army_power(pl)
+        if pw <= 0:
+            continue
+        rows.append((pw, pl))
+    rows.sort(key=lambda x: x[0], reverse=True)
+    if not rows:
+        return "هنوز هیچ ارتشی ساخته نشده ⚔️"
+    lines = ["🏆 برترین ارتش‌ها", ""]
+    for i, (pw, pl) in enumerate(rows[:10], 1):
+        who = pl.get("owner") or "بدون نام"
+        fl = WORLD.get(pl.get("country"), {}).get("f", "")
+        medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}.")
+        units = sum((pl.get("units") or {}).values())
+        planes = sum((pl.get("planes") or {}).values())
+        lines.append(f"{medal} {who} — {fl} {pl.get('country','')} | ⚔️ {pw:,} | "
+                     f"سرباز {units} | هواپیما {planes}")
+    return "\n".join(lines)
+
+def buy_all(p):
+    """ارزان‌ترین خریدهای ممکن را تا جایی که پول هست انجام می‌دهد."""
+    got = {"city": [], "village": [], "up": 0, "barracks": False, "airport": False}
+    spent = 0
+    changed = True
+    while changed:
+        changed = False
+        cs = cities(p)
+        # شهر
+        for i, (nm, cost, inc) in enumerate(cs):
+            if i not in p["built"] and p["coins"] >= cost:
+                p["coins"] -= cost
+                p["spent"] += cost
+                p["built"].append(i)
+                p["built"] = sorted(set(p["built"]))
+                p["pop"] += 100 * (2 ** i)
+                got["city"].append(nm)
+                spent += cost
+                changed = True
+                break
+        if changed:
+            continue
+        # روستا
+        for ci in p["built"]:
+            bought = p["villages"].get(str(ci), [])
+            for vi in range(3):
+                if vi in bought:
+                    continue
+                vn, price, inc = village_info(p, ci, vi)
+                if p["coins"] >= price:
+                    p["coins"] -= price
+                    p["spent"] += price
+                    bought.append(vi)
+                    p["villages"][str(ci)] = bought
+                    p["pop"] += 25 * (vi + 1)
+                    got["village"].append(vn)
+                    spent += price
+                    changed = True
+                break
+            if changed:
+                break
+        if changed:
+            continue
+        # کارگاه‌ها
+        for ci in p["built"]:
+            for si in range(2):
+                lvl = source_level(p, ci, si)
+                if lvl >= SOURCE_MAX_LEVEL:
+                    continue
+                cost = source_cost(lvl)
+                if p["coins"] >= cost:
+                    p["coins"] -= cost
+                    p["spent"] += cost
+                    p["sources"][f"{ci}:{si}"] = lvl + 1
+                    got["up"] += 1
+                    spent += cost
+                    changed = True
+                    break
+            if changed:
+                break
+        if changed:
+            continue
+        # پادگان و فرودگاه
+        if not p["barracks"] and p["coins"] >= BARRACKS_COST:
+            p["coins"] -= BARRACKS_COST
+            p["spent"] += BARRACKS_COST
+            p["barracks"] = True
+            got["barracks"] = True
+            spent += BARRACKS_COST
+            changed = True
+            continue
+        if not p["airport"] and p["coins"] >= AIRPORT_COST:
+            p["coins"] -= AIRPORT_COST
+            p["spent"] += AIRPORT_COST
+            p["airport"] = True
+            got["airport"] = True
+            spent += AIRPORT_COST
+            changed = True
+            continue
+    return got, spent

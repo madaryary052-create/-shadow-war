@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow Empire War</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+ :root{--bg:#0d0a17;--card:#171227;--card2:#1f1833;--gold:#ffcd6e;--txt:#efeaf7;--muted:#9a92b5}
+ *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+ body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,system-ui,'Segoe UI',Tahoma,sans-serif;padding:12px 12px 90px}
+ h1{font-size:18px;margin:0 0 8px;color:var(--gold)}
+ .top{background:linear-gradient(160deg,#241a3d,#141024);border:1px solid #2e2450;border-radius:16px;padding:14px;margin-bottom:10px}
+ .row{display:flex;justify-content:space-between;align-items:center;margin:4px 0;font-size:14px}
+ .muted{color:var(--muted);font-size:13px}
+ .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
+ .tabs button{white-space:nowrap;background:var(--card);color:var(--txt);border:1px solid #2e2450;border-radius:12px;padding:8px 12px;font-size:13px}
+ .tabs button.on{background:var(--gold);color:#1a132b;font-weight:700}
+ .card{background:var(--card);border:1px solid #2a2145;border-radius:14px;padding:12px;margin-bottom:8px}
+ .card h3{margin:0 0 4px;font-size:15px}
+ .btn{background:var(--card2);color:var(--txt);border:1px solid #3a2f60;border-radius:12px;padding:10px 12px;font-size:14px;width:100%;margin-top:8px}
+ .btn.gold{background:var(--gold);color:#1a132b;font-weight:700;border:none}
+ .btn.small{width:auto;padding:7px 10px;font-size:13px;margin:0}
+ .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#2b2150;border:1px solid #4a3b82;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:9;max-width:90%}
+ .toast.show{opacity:1}
+ .pill{display:inline-block;background:#241b3d;border-radius:999px;padding:2px 8px;font-size:12px;color:var(--muted)}
+ pre{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.7;margin:0}
+ .listitem{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #231b3b;font-size:14px}
+ .listitem:last-child{border-bottom:none}
+</style>
+</head>
+<body>
+<h1>⚔️ SHADOW EMPIRE WAR</h1>
+<div id="app">در حال بارگذاری...</div>
+<div class="toast" id="toast"></div>
+<script>
+let UID = null, STATE = null, TAB = "cities";
+
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+function uid(){
+  if (UID) return UID;
+  if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) return UID = tg.initDataUnsafe.user.id;
+  const q = new URLSearchParams(location.search).get("uid");
+  if (q) return UID = q;
+  return UID = localStorage.getItem("uid") || prompt("آیدی عددی تلگرامت را بزن") ;
+}
+if (!tg || !tg.initDataUnsafe || !tg.initDataUnsafe.user) { localStorage.setItem("uid", uid()); }
+
+function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),1800); }
+
+async function load(){
+  const r = await fetch('/api/state?uid=' + encodeURIComponent(uid()));
+  STATE = await r.json();
+  render();
+}
+
+async function act(payload){
+  const r = await fetch('/api/action', {method:'POST', headers:{'Content-Type':'application/json'},
+     body: JSON.stringify(Object.assign({uid: uid()}, payload))});
+  const j = await r.json();
+  if (j.msg) toast(j.msg);
+  if (j.state) { STATE = j.state; render(); }
+}
+
+function el(html){ const d=document.createElement('div'); d.innerHTML=html.trim(); return d.firstChild; }
+
+function render(){
+  const a = document.getElementById('app');
+  if (!STATE) return;
+  if (STATE.needCountry) {
+    a.innerHTML = '<div class="card"><h3>کشورت را انتخاب کن</h3><div class="grid" id="clist"></div></div>';
+    const c = document.getElementById('clist');
+    STATE.countries.forEach(x => {
+      const b = el(`<button class="btn small">${x.flag} ${x.name}</button>`);
+      b.onclick = () => act({action:'pick', name:x.name});
+      c.appendChild(b);
+    });
+    return;
+  }
+  const s = STATE;
+  a.innerHTML = `
+  <div class="top">
+    <div class="row"><b>${s.flag} ${s.country}</b><span class="pill">👤 ${s.owner}</span></div>
+    <div class="row"><span class="muted">💰 موجودی</span><b>${s.coinsF}</b></div>
+    <div class="row"><span class="muted">📈 درآمد ساعتی</span><span>${s.incomeF}</span></div>
+    <div class="row"><span class="muted">🌍 مساحت</span><span>${s.area.toLocaleString('fa-IR')} کیلومتر</span></div>
+    <div class="row"><span class="muted">⚔️ قدرت ارتش</span><span>${s.power.toLocaleString()}</span></div>
+    <div class="row"><span class="muted">🏅 درجه</span><span>${s.rank} • جمعیت ${s.pop.toLocaleString()}</span></div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div id="tab"></div>`;
+
+  const tabs = [["cities","🏙 شهرها"],["villages","🏘 روستاها"],["sources","🏭 کارگاه‌ها"],
+                ["army","⚔️ ارتش"],["war","🌍 سرزمین"],["top","🏆 برترین‌ها"],["toparmy","🏆 ارتش‌ها"],["other","⚙️"]];
+  const tb = document.getElementById('tabs');
+  tabs.forEach(([k,label])=>{
+    const b = el(`<button class="${TAB===k?'on':''}">${label}</button>`);
+    b.onclick = ()=>{ TAB=k; render(); };
+    tb.appendChild(b);
+  });
+  const t = document.getElementById('tab');
+
+  if (TAB === 'cities') {
+    s.cities.forEach(c=>{
+      const built = c.built;
+      const d = el(`<div class="card"><h3>${built?'✅':'🏙'} ${c.name}</h3>
+        <div class="muted">قیمت ${c.costF} • ساعتی ${c.incF}</div>
+        ${built?'':'<button class="btn gold">ساخت</button>'}</div>`);
+      const b = d.querySelector('button');
+      if (b) b.onclick = ()=>act({action:'build', i:c.i});
+      t.appendChild(d);
+    });
+    const ba = el(`<div class="card"><button class="btn">🛒 خرید همه</button></div>`);
+    ba.querySelector('button').onclick = ()=>act({action:'buyall'});
+    t.appendChild(ba);
+  }
+  else if (TAB === 'villages') {
+    if (!s.villages.length) t.innerHTML = '<div class="card muted">اول یک شهر بساز</div>';
+    s.villages.forEach(v=>{
+      const d = el(`<div class="card"><h3>🏘 ${v.name} <span class="pill">${v.bought} از ۳</span></h3></div>`);
+      v.items.forEach(it=>{
+        const row = el(`<div class="listitem"><span>${it.bought?'🟩':'▫️'} ${it.name}</span>
+          <span>${it.bought? '✅' : `<button class="btn small gold">${it.priceF}</button>`}</span></div>`);
+        const b = row.querySelector('button');
+        if (b) b.onclick = ()=>act({action:'buyvil', ci:v.ci, vi:it.vi});
+        d.appendChild(row);
+      });
+      t.appendChild(d);
+    });
+  }
+  else if (TAB === 'sources') {
+    if (!s.sources.length) t.innerHTML = '<div class="card muted">اول یک شهر بساز</div>';
+    s.sources.forEach(src=>{
+      const d = el(`<div class="card"><h3>🏭 ${src.name}</h3></div>`);
+      src.items.forEach(it=>{
+        const row = el(`<div class="listitem"><span>${it.name} — لول ${it.lvl}</span>
+           <span>${it.costF==='MAX'? '✅' : `<button class="btn small gold">⬆️ ${it.costF}</button>`}</span></div>`);
+        const b = row.querySelector('button');
+        if (b) b.onclick = ()=>act({action:'up', ci:src.ci, si:it.si});
+        d.appendChild(row);
+      });
+      const all = el(`<button class="btn">⏫ ارتقای کامل</button>`);
+      all.onclick = ()=>act({action:'upall', ci:src.ci});
+      d.appendChild(all);
+      t.appendChild(d);
+    });
+  }
+  else if (TAB === 'army') {
+    const A = s.army;
+    let html = `<div class="card"><h3>🏛 پادگان ${A.barracks?'✅':'❌'}</h3>`;
+    if (!A.barracks) html += `<button class="btn gold" data-act="barracks">ساخت پادگان — ${A.barracksCostF}</button>`;
+    else A.units.forEach(u=>{ html += `<div class="listitem"><span>${u.name} × ${u.n}</span>
+        <button class="btn small gold" data-unit="${u.i}">${A.unitCostF}</button></div>`; });
+    html += `</div><div class="card"><h3>🛫 فرودگاه ${A.airport?'✅':'❌'}</h3>`;
+    if (!A.airport) html += `<button class="btn gold" data-act="airport">ساخت فرودگاه — ${A.airportCostF}</button>`;
+    else A.planes.forEach(p=>{ html += `<div class="listitem"><span>${p.name} × ${p.n}</span>
+        <button class="btn small gold" data-plane="${p.i}">${A.planeCostF}</button></div>`; });
+    html += `</div>`;
+    t.innerHTML = html;
+    t.querySelectorAll('[data-act]').forEach(b=> b.onclick = ()=>act({action:b.dataset.act}));
+    t.querySelectorAll('[data-unit]').forEach(b=> b.onclick = ()=>act({action:'buyunit', i:b.dataset.unit}));
+    t.querySelectorAll('[data-plane]').forEach(b=> b.onclick = ()=>act({action:'buyplane', i:b.dataset.plane}));
+  }
+  else if (TAB === 'war') {
+    t.innerHTML = `<div class="card"><pre>${s.war.join('\n')}</pre></div>`;
+  }
+  else if (TAB === 'top') {
+    t.innerHTML = `<div class="card"><pre>${s.top.join('\n')}</pre></div>`;
+  }
+  else if (TAB === 'toparmy') {
+    t.innerHTML = `<div class="card"><pre>${s.armyTop.join('\n')}</pre></div>`;
+  }
+  else if (TAB === 'other') {
+    t.innerHTML = `<div class="card"><h3>✏️ تغییر نام</h3>
+      <input id="nm" placeholder="اسم جدید" style="width:100%;padding:10px;border-radius:10px;border:1px solid #3a2f60;background:#1f1833;color:#fff">
+      <button class="btn gold" id="save">ذخیره</button></div>
+      <div class="card"><h3>💰 مالیات: ${s.tax}%</h3><div class="grid" id="taxg"></div></div>`;
+    document.getElementById('save').onclick = ()=>act({action:'name', value:document.getElementById('nm').value});
+    const tg2 = document.getElementById('taxg');
+    [0,5,10,15,20,25,30].forEach(x=>{
+      const b = el(`<button class="btn small ${x===s.tax?'gold':''}">${x}%</button>`);
+      b.onclick = ()=>act({action:'settax', t:x});
+      tg2.appendChild(b);
+    });
+  }
+}
+
+load();
+setInterval(load, 20000);
+</script>
+</body>
+</html>

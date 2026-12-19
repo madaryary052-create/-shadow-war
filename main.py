@@ -1,0 +1,785 @@
+# -*- coding: utf-8 -*-
+# Shadow Empire War Bot — نسخهٔ ۱۴ (۳۱ کشور، شهر، روستا، کارگاه، ارتش)
+# اجرا: pip install "python-telegram-bot>=21"  سپس  python main.py
+
+import fcntl
+import json
+import os
+import sys
+import time
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, WebAppInfo
+from telegram.error import BadRequest
+from telegram.ext import (
+    Application, CallbackQueryHandler, CommandHandler, ContextTypes,
+    MessageHandler, filters,
+)
+
+from world import WORLD, ORDER
+from gamecore import *  # noqa
+
+DATA_FILE = "countries.json"
+PANELS_FILE = "panels.json"
+GIFTS_FILE = "giftcodes.json"
+TOKEN_FILE = os.path.expanduser("~/.bot_token")
+MINIAPP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "miniapp_url.txt")
+
+VERSION = "19"
+OWNER_ID = 8797582237
+START_MONEY = 5_000_000
+TAX_OPTIONS = [0, 5, 10, 15, 20, 25, 30]
+
+# شش ردهٔ شهر: (قیمت، درآمد ساعتی)
+TIERS = [
+    (800_000,      40_000),
+    (1_500_000,    85_000),
+    (4_000_000,   250_000),
+    (10_000_000,  700_000),
+    (22_000_000, 1_700_000),
+    (80_000_000, 7_000_000),
+]
+
+VILLAGE_FACTORS = [0.18, 0.24, 0.30]
+VILLAGE_PAYBACK = 18
+VILLAGE_COLORS = ["⬜", "🟥", "🟧", "🟩"]
+
+SOURCE_INCOME_PER_LEVEL = 6_000
+SOURCE_MAX_LEVEL = 10
+SOURCE_COSTS = [20_000, 24_000, 29_000, 35_000, 42_000,
+                50_000, 60_000, 72_000, 85_000, 100_000]
+
+CITY_AREA = [3_000, 5_000, 8_000, 12_000, 18_000, 30_000]   # کیلومتر مربع
+VILLAGE_AREA = 500
+ATTACK_COOLDOWN = 2 * 3600   # هر ۲ ساعت یک حمله
+BARRACKS_COST = 5_000_000
+UNIT_COST = 1_000_000
+AIRPORT_COST = 10_000_000
+PLANE_COST = 4_000_000
+UNIT_POWER = 100
+PLANE_POWER = 500
+
+RANKS = [(0, "تازه‌کار"), (500, "سرباز"), (1500, "سرجوخه"),
+         (4000, "گروهبان"), (10000, "ستوان"), (25000, "سروان")]
+
+
+# ---------------- توکن و قفل ----------------
+def _get_token():
+    env = os.environ.get("BOT_TOKEN")
+    if env:
+        return env.strip()
+    if os.path.exists(TOKEN_FILE):
+        cached = open(TOKEN_FILE, encoding="utf-8").read().strip()
+        if cached:
+            return cached
+    t = input("توکن ربات را پیست کن و Enter بزن: ").strip()
+    try:
+        open(TOKEN_FILE, "w", encoding="utf-8").write(t)
+    except OSError:
+        pass
+    return t
+
+
+BOT_TOKEN = _get_token()
+if not BOT_TOKEN:
+    print("توکن ربات پیدا نشد (متغیر BOT_TOKEN را تنظیم کن)")
+    sys.exit(1)
+
+LOCK_FILE = os.path.expanduser("~/.wargame.lock")
+_lock_handle = open(LOCK_FILE, "w")
+try:
+    fcntl.flock(_lock_handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    print("یک نسخهٔ دیگر از ربات همین حالا در حال اجراست. اول آن را ببند (Ctrl+C) بعد دوباره اجرا کن.")
+    sys.exit(1)
+
+
+# ---------------- ذخیره‌سازی پنل‌ها ----------------
+PANELS_FILE = "panels.json"
+PANELS = read_json(PANELS_FILE)
+
+
+def save_panels():
+    with open(PANELS_FILE, "w", encoding="utf-8") as f:
+        json.dump(PANELS, f, ensure_ascii=False)
+
+
+# ---------------- نمایش ----------------
+def country_kb():
+    rows, row = [], []
+    for name in ORDER:
+        row.append(InlineKeyboardButton(f"{WORLD[name]['f']} {name}",
+                                        callback_data=f"pick:{name}"))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    return InlineKeyboardMarkup(rows)
+
+
+def miniapp_url():
+    env = os.environ.get("MINIAPP_URL")
+    if env and env.startswith("https://"):
+        return env
+    if os.path.exists(MINIAPP_FILE):
+        u = open(MINIAPP_FILE, encoding="utf-8").read().strip()
+        if u.startswith("https://"):
+            return u
+    return None
+
+
+def main_kb(private=False):
+    rows = [
+        [InlineKeyboardButton("🏙 شهرها", callback_data="cities"),
+         InlineKeyboardButton("🏘 روستاها", callback_data="villages")],
+        [InlineKeyboardButton("🏭 کارگاه‌ها", callback_data="sources"),
+         InlineKeyboardButton("⚔️ ارتش", callback_data="army")],
+        [InlineKeyboardButton("💰 مالیات", callback_data="tax"),
+         InlineKeyboardButton("🏛 پایتخت", callback_data="capital")],
+        [InlineKeyboardButton("📊 آمار", callback_data="stats"),
+         InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="refresh")],
+        [InlineKeyboardButton("🌍 سرزمین و جنگ", callback_data="war"),
+         InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
+        [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
+         InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
+        [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
+    ]
+    url = miniapp_url() if private else None
+    if url:
+        rows.insert(0, [InlineKeyboardButton("📱 بازی کامل (مینی‌اپ)",
+                                             web_app=WebAppInfo(url=url))])
+    return InlineKeyboardMarkup(rows)
+
+
+def _old_main_kb():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🏙 شهرها", callback_data="cities"),
+         InlineKeyboardButton("🏘 روستاها", callback_data="villages")],
+        [InlineKeyboardButton("🏭 کارگاه‌ها", callback_data="sources"),
+         InlineKeyboardButton("⚔️ ارتش", callback_data="army")],
+        [InlineKeyboardButton("💰 مالیات", callback_data="tax"),
+         InlineKeyboardButton("🏛 پایتخت", callback_data="capital")],
+        [InlineKeyboardButton("📊 آمار", callback_data="stats"),
+         InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="refresh")],
+        [InlineKeyboardButton("🌍 سرزمین و جنگ", callback_data="war"),
+         InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
+        [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
+         InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
+        [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
+    ])
+
+
+def cities_kb(p):
+    rows = []
+    for i, (name, cost, inc) in enumerate(cities(p)):
+        if i in p["built"]:
+            rows.append([InlineKeyboardButton(f"✅ {name} — ساخته شد", callback_data="noop")])
+        else:
+            rows.append([InlineKeyboardButton(
+                f"🏙 {name} — {fmt(cost)} (ساعتی {fmt(inc)})", callback_data=f"build:{i}")])
+    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def villages_kb(p):
+    rows = []
+    if not p["built"]:
+        rows.append([InlineKeyboardButton("اول یک شهر بساز", callback_data="noop")])
+    for ci in p["built"]:
+        name = cities(p)[ci][0]
+        bought = len(p["villages"].get(str(ci), []))
+        color = VILLAGE_COLORS[min(bought, 3)]
+        rows.append([InlineKeyboardButton(f"{color} {name}", callback_data=f"vil:{ci}")])
+    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def city_villages_kb(p, ci):
+    rows, row = [], []
+    bought = p["villages"].get(str(ci), [])
+    for vi in range(3):
+        vn = village_info(p, ci, vi)[0]
+        if vi in bought:
+            row.append(InlineKeyboardButton(f"🟩 {vn}", callback_data="noop"))
+        else:
+            row.append(InlineKeyboardButton(vn, callback_data=f"buyvil:{ci}:{vi}"))
+    rows.append(row)
+    rows.append([InlineKeyboardButton("بازگشت", callback_data="villages")])
+    return InlineKeyboardMarkup(rows)
+
+
+def sources_kb(p):
+    rows = []
+    if not p["built"]:
+        rows.append([InlineKeyboardButton("اول یک شهر بساز", callback_data="noop")])
+    for ci in p["built"]:
+        name = cities(p)[ci][0]
+        total = sum(source_level(p, ci, si) for si in range(2))
+        rows.append([InlineKeyboardButton(f"🏭 {name} (جمع لول {total})",
+                                          callback_data=f"src:{ci}")])
+    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def city_sources_kb(p, ci):
+    rows = []
+    for si, sname in enumerate(source_names(p)):
+        lvl = source_level(p, ci, si)
+        if lvl >= SOURCE_MAX_LEVEL:
+            rows.append([InlineKeyboardButton(f"✅ {sname} — لول {SOURCE_MAX_LEVEL}",
+                                              callback_data="noop")])
+        else:
+            rows.append([InlineKeyboardButton(
+                f"⬆️ {sname} (لول {lvl} → {lvl + 1}) — {fmt(source_cost(lvl))}",
+                callback_data=f"up:{ci}:{si}")])
+    rows.append([InlineKeyboardButton("⏫ ارتقای کامل", callback_data=f"upall:{ci}")])
+    rows.append([InlineKeyboardButton("بازگشت", callback_data="sources")])
+    return InlineKeyboardMarkup(rows)
+
+
+def army_kb(p):
+    rows = []
+    if p["barracks"]:
+        for i, un in enumerate(unit_names(p)):
+            rows.append([InlineKeyboardButton(
+                f"➕ {un} — {fmt(UNIT_COST)}", callback_data=f"buyunit:{i}")])
+    else:
+        rows.append([InlineKeyboardButton(
+            f"🏗 ساخت پادگان — {fmt(BARRACKS_COST)}", callback_data="buildbarracks")])
+    if p["airport"]:
+        for i, pl in enumerate(plane_names(p)):
+            rows.append([InlineKeyboardButton(
+                f"✈️ {pl} — {fmt(PLANE_COST)}", callback_data=f"buyplane:{i}")])
+    else:
+        rows.append([InlineKeyboardButton(
+            f"🛫 ساخت فرودگاه — {fmt(AIRPORT_COST)}", callback_data="buildairport")])
+    rows.append([InlineKeyboardButton("🏆 برترین‌های ارتش", callback_data="toparmy")])
+    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def tax_kb(current):
+    rows, row = [], []
+    for t in TAX_OPTIONS:
+        mark = "✅ " if t == current else ""
+        row.append(InlineKeyboardButton(f"{mark}{t}%", callback_data=f"settax:{t}"))
+        if len(row) == 3:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    return InlineKeyboardMarkup(rows)
+
+
+async def show(q, text, kb):
+    try:
+        await q.edit_message_text(text, reply_markup=kb)
+    except BadRequest as e:
+        if "not modified" not in str(e).lower():
+            raise
+
+
+# ---------------- هندلرها ----------------
+def new_panel_message(msg, uid):
+    PANELS[str(msg.message_id)] = str(uid)
+    save_panels()
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    reload()
+    uid = update.effective_user.id
+    p = get_player(uid)
+    p["owner"] = update.effective_user.first_name or ""
+    accrue(p)
+    save_data()
+    if not p["country"]:
+        await update.message.reply_text(
+            f"🕹 خوش آمدی!\n{fmt(START_MONEY)} سکه هدیه گرفتی 🎁\n\n"
+            "اول کشورت رو انتخاب کن:", reply_markup=country_kb())
+        return
+    fresh = (not p["built"] and p["coins"] <= START_MONEY and p["pop"] == 0)
+    hello = "خوش آمدی! شهر بساز، روستا و کارگاه بگیر، ارتش بساز."
+    text = (hello + "\n\n" + panel_text(p)) if fresh else panel_text(p)
+    msg = await update.message.reply_text(
+        text, reply_markup=main_kb(update.effective_chat.type == "private"))
+    new_panel_message(msg, uid)
+
+
+async def panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    reload()
+    uid = update.effective_user.id
+    p = get_player(uid)
+    p["owner"] = update.effective_user.first_name or ""
+    accrue(p)
+    save_data()
+    if not p["country"]:
+        await update.message.reply_text("اول کشورت رو انتخاب کن:", reply_markup=country_kb())
+        return
+    msg = await update.message.reply_text(
+        panel_text(p), reply_markup=main_kb(update.effective_chat.type == "private"))
+    new_panel_message(msg, uid)
+
+
+async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    uid = q.from_user.id
+    owner = PANELS.get(str(q.message.message_id))
+
+    if owner and owner != str(uid):
+        await q.answer("این پنل مال تو نیست — خودت /panel بزن", show_alert=True)
+        return
+    if not owner:
+        PANELS[str(q.message.message_id)] = str(uid)
+        save_panels()
+
+    await q.answer()
+    reload()
+    p = get_player(uid)
+    d = q.data
+
+    # انتخاب کشور
+    if d.startswith("pick:"):
+        name = d.split(":", 1)[1]
+        if name not in WORLD:
+            return
+        p["country"] = name
+        p["name"] = name
+        save_data()
+        await show(q, panel_text(p), main_kb(q.message.chat.type == "private"))
+        return
+
+    accrue(p)
+
+    if not p["country"]:
+        await show(q, "اول کشورت رو انتخاب کن:", country_kb())
+        save_data()
+        return
+
+    if d == "noop":
+        save_data()
+        return
+
+    if d == "cities":
+        text = ("🏙 شهرهای کشور — از ارزان به گران، هرچی گران‌تر پرسودتر\n"
+                f"شهرهای تو: {len(p['built'])} از {len(cities(p))}\n"
+                f"درآمد ساعتی: {fmt(city_income(p))} سکه\n"
+                f"💰 موجودی: {fmt(p['coins'])} سکه")
+        await show(q, text, cities_kb(p))
+        save_data()
+        return
+
+    if d.startswith("build:"):
+        i = int(d.split(":")[1])
+        name, cost, inc = cities(p)[i]
+        if i in p["built"]:
+            await show(q, "این شهر رو قبلاً ساختی.", cities_kb(p))
+            return
+        if p["coins"] < cost:
+            await show(q, f"پول کافی نداری!\n{name}: {fmt(cost)}\nموجودی: {fmt(p['coins'])}",
+                       cities_kb(p))
+            save_data()
+            return
+        p["coins"] -= cost
+        p["spent"] += cost
+        p["built"].append(i)
+        p["built"] = sorted(set(p["built"]))
+        p["pop"] += 100 * (2 ** i)
+        p["satisfaction"] = min(100, p["satisfaction"] + 10)
+        p["welfare"] = min(100, p["welfare"] + 10)
+        p["health"] = min(100, p["health"] + 10)
+        save_data()
+        await show(q, f"✅ {name} ساخته شد! (+{fmt(inc)} در ساعت)\n\n" + panel_text(p), main_kb(q.message.chat.type == "private"))
+        return
+
+    if d == "villages":
+        text = ("🏘 روستاها\nهر شهر سه روستا دارد.\n\n" + panel_text(p))
+        await show(q, text, villages_kb(p))
+        save_data()
+        return
+
+    if d.startswith("vil:"):
+        ci = int(d.split(":")[1])
+        await show(q, city_villages_text(p, ci), city_villages_kb(p, ci))
+        save_data()
+        return
+
+    if d.startswith("buyvil:"):
+        _, ci_s, vi_s = d.split(":")
+        ci, vi = int(ci_s), int(vi_s)
+        vn, price, inc = village_info(p, ci, vi)
+        bought = p["villages"].get(str(ci), [])
+        if vi in bought:
+            await show(q, city_villages_text(p, ci), city_villages_kb(p, ci))
+            return
+        if p["coins"] < price:
+            await show(q, f"پول کافی نداری!\n{vn}: {fmt(price)}\nموجودی: {fmt(p['coins'])}",
+                       city_villages_kb(p, ci))
+            save_data()
+            return
+        p["coins"] -= price
+        p["spent"] += price
+        bought.append(vi)
+        p["villages"][str(ci)] = bought
+        p["pop"] += 25 * (vi + 1)
+        p["satisfaction"] = min(100, p["satisfaction"] + 3)
+        save_data()
+        await show(q, f"✅ {vn} خریداری شد! (+{fmt(inc)} در ساعت)\n\n"
+                       + city_villages_text(p, ci), city_villages_kb(p, ci))
+        return
+
+    if d == "sources":
+        text = (f"🏭 کارگاه‌های {p['country']}\n"
+                "برای هر شهر دو منبع درآمد.\n"
+                f"هر لول {fmt(SOURCE_INCOME_PER_LEVEL)} در ساعت؛ تا لول {SOURCE_MAX_LEVEL}.\n"
+                f"قیمت ارتقاها از {fmt(SOURCE_COSTS[0])} تا {fmt(SOURCE_COSTS[-1])}.\n\n"
+                + panel_text(p))
+        await show(q, text, sources_kb(p))
+        save_data()
+        return
+
+    if d.startswith("src:"):
+        ci = int(d.split(":")[1])
+        await show(q, city_sources_text(p, ci), city_sources_kb(p, ci))
+        save_data()
+        return
+
+    if d.startswith("upall:"):
+        ci = int(d.split(":")[1])
+        gained, spent = 0, 0
+        for si in range(2):
+            while True:
+                lvl = source_level(p, ci, si)
+                if lvl >= SOURCE_MAX_LEVEL:
+                    break
+                cost = source_cost(lvl)
+                if p["coins"] < cost:
+                    break
+                p["coins"] -= cost
+                p["spent"] += cost
+                p["sources"][f"{ci}:{si}"] = lvl + 1
+                gained += 1
+                spent += cost
+        if gained == 0:
+            if all(source_level(p, ci, si) >= SOURCE_MAX_LEVEL for si in range(2)):
+                txt = "هر دو منبع این شهر فول شد ✅"
+            else:
+                nxt = min(source_cost(source_level(p, ci, si))
+                          for si in range(2)
+                          if source_level(p, ci, si) < SOURCE_MAX_LEVEL)
+                txt = f"پول کافی نداری!\nارتقای بعدی: {fmt(nxt)}\nموجودی: {fmt(p['coins'])}"
+            await show(q, txt + "\n\n" + city_sources_text(p, ci), city_sources_kb(p, ci))
+            save_data()
+            return
+        save_data()
+        await show(q, f"✅ {gained} ارتقا انجام شد ({fmt(spent)} سکه خرج شد)\n\n"
+                       + city_sources_text(p, ci), city_sources_kb(p, ci))
+        return
+
+    if d.startswith("up:"):
+        _, ci_s, si_s = d.split(":")
+        ci, si = int(ci_s), int(si_s)
+        lvl = source_level(p, ci, si)
+        if lvl >= SOURCE_MAX_LEVEL:
+            await show(q, city_sources_text(p, ci), city_sources_kb(p, ci))
+            return
+        cost = source_cost(lvl)
+        if p["coins"] < cost:
+            await show(q, f"پول کافی نداری!\nارتقا: {fmt(cost)}\nموجودی: {fmt(p['coins'])}",
+                       city_sources_kb(p, ci))
+            save_data()
+            return
+        p["coins"] -= cost
+        p["spent"] += cost
+        p["sources"][f"{ci}:{si}"] = lvl + 1
+        p["pop"] += 10
+        p["satisfaction"] = min(100, p["satisfaction"] + 1)
+        save_data()
+        await show(q, f"✅ {source_names(p)[si]} به لول {lvl + 1} ارتقا یافت! "
+                       f"(+{fmt(SOURCE_INCOME_PER_LEVEL)} در ساعت)\n\n"
+                       + city_sources_text(p, ci), city_sources_kb(p, ci))
+        return
+
+    if d == "army":
+        await show(q, army_text(p), army_kb(p))
+        save_data()
+        return
+
+    if d == "buildbarracks":
+        if p["barracks"]:
+            await show(q, army_text(p), army_kb(p))
+            return
+        if p["coins"] < BARRACKS_COST:
+            await show(q, f"پول کافی نداری!\nپادگان: {fmt(BARRACKS_COST)}\n"
+                           f"موجودی: {fmt(p['coins'])}", army_kb(p))
+            save_data()
+            return
+        p["coins"] -= BARRACKS_COST
+        p["spent"] += BARRACKS_COST
+        p["barracks"] = True
+        save_data()
+        await show(q, "✅ پادگان ساخته شد!\n\n" + army_text(p), army_kb(p))
+        return
+
+    if d == "buildairport":
+        if p["airport"]:
+            await show(q, army_text(p), army_kb(p))
+            return
+        if p["coins"] < AIRPORT_COST:
+            await show(q, f"پول کافی نداری!\nفرودگاه: {fmt(AIRPORT_COST)}\n"
+                           f"موجودی: {fmt(p['coins'])}", army_kb(p))
+            save_data()
+            return
+        p["coins"] -= AIRPORT_COST
+        p["spent"] += AIRPORT_COST
+        p["airport"] = True
+        save_data()
+        await show(q, "✅ فرودگاه ساخته شد!\n\n" + army_text(p), army_kb(p))
+        return
+
+    if d.startswith("buyunit:"):
+        i = d.split(":")[1]
+        un = unit_names(p)[int(i)]
+        if not p["barracks"]:
+            await show(q, army_text(p), army_kb(p))
+            return
+        if p["coins"] < UNIT_COST:
+            await show(q, f"پول کافی نداری!\n{un}: {fmt(UNIT_COST)}\n"
+                           f"موجودی: {fmt(p['coins'])}", army_kb(p))
+            save_data()
+            return
+        p["coins"] -= UNIT_COST
+        p["spent"] += UNIT_COST
+        p["units"][i] = p["units"].get(i, 0) + 1
+        save_data()
+        await show(q, f"✅ یک {un} خریدی! (+{UNIT_POWER} قدرت)\n\n" + army_text(p), army_kb(p))
+        return
+
+    if d.startswith("buyplane:"):
+        i = d.split(":")[1]
+        pl = plane_names(p)[int(i)]
+        if not p["airport"]:
+            await show(q, army_text(p), army_kb(p))
+            return
+        if p["coins"] < PLANE_COST:
+            await show(q, f"پول کافی نداری!\n{pl}: {fmt(PLANE_COST)}\n"
+                           f"موجودی: {fmt(p['coins'])}", army_kb(p))
+            save_data()
+            return
+        p["coins"] -= PLANE_COST
+        p["spent"] += PLANE_COST
+        p["planes"][i] = p["planes"].get(i, 0) + 1
+        save_data()
+        await show(q, f"✅ یک {pl} خریدی! (+{PLANE_POWER} قدرت)\n\n" + army_text(p), army_kb(p))
+        return
+
+    if d == "war":
+        await show(q, war_text(p), InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="war")],
+             [InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        save_data()
+        return
+
+    if d == "toparmy":
+        await show(q, army_top_text(), InlineKeyboardMarkup(
+            [[InlineKeyboardButton("بازگشت", callback_data="army")]]))
+        save_data()
+        return
+
+    if d == "top":
+        await show(q, leaderboard_text(), InlineKeyboardMarkup(
+            [[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        save_data()
+        return
+
+    if d == "buyall":
+        got, spent = buy_all(p)
+        if spent == 0:
+            await show(q, "چیزی برای خریدن با این پول پیدا نشد 🤷\n\n" + panel_text(p), main_kb(q.message.chat.type == "private"))
+            save_data()
+            return
+        lines = [f"🛒 خرید همه انجام شد — {fmt(spent)} سکه خرج شد", ""]
+        if got["city"]:
+            lines.append("🏙 شهر: " + "، ".join(got["city"]))
+        if got["village"]:
+            lines.append("🏘 روستا: " + "، ".join(got["village"]))
+        if got["up"]:
+            lines.append(f"🏭 {got['up']} ارتقای کارگاه")
+        if got["barracks"]:
+            lines.append("🏗 پادگان ساخته شد")
+        if got["airport"]:
+            lines.append("🛫 فرودگاه ساخته شد")
+        await show(q, "\n".join(lines) + "\n\n" + panel_text(p), main_kb(q.message.chat.type == "private"))
+        save_data()
+        return
+
+    if d == "tax":
+        await show(q, f"💰 مالیات فعلی: {p['tax']}%\nمالیات بیشتر = درآمد بیشتر، رضایت کمتر",
+                   tax_kb(p["tax"]))
+        save_data()
+        return
+
+    if d.startswith("settax:"):
+        t = int(d.split(":")[1])
+        p["tax"] = t
+        p["satisfaction"] = max(0, 100 - max(0, t - 10) * 2)
+        save_data()
+        await show(q, panel_text(p), main_kb(q.message.chat.type == "private"))
+        return
+
+    if d == "capital":
+        text = (f"🏛 پایتخت: {p['name']} {flag(p)}\n"
+                f"جمعیت: {p['pop']:,}\n"
+                f"شهرها: {len(p['built'])} از {len(cities(p))}\n"
+                f"درآمد ساعتی: {fmt(city_income(p))} سکه")
+        await show(q, text, InlineKeyboardMarkup(
+            [[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        save_data()
+        return
+
+    if d == "stats":
+        text = (f"📊 آمار کشور {p['name']} {flag(p)}\n"
+                f"موجودی: {fmt(p['coins'])} سکه\n"
+                f"سرمایه‌گذاری: {fmt(p['spent'])} سکه\n"
+                f"شهرها: {len(p['built'])} از {len(cities(p))}\n"
+                f"درآمد ساعتی: {fmt(city_income(p))} سکه\n"
+                f"درآمد روزانه: {fmt(city_income(p) * 24)} سکه\n"
+                f"قدرت ارتش: {army_power(p):,}")
+        await show(q, text, InlineKeyboardMarkup(
+            [[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        save_data()
+        return
+
+    if d == "rename":
+        await show(q, "✏️ برای عوض کردن اسمت این رو بفرست:\n/name اسمی که می‌خوای\n\n"
+                       f"اسم فعلی: {p.get('owner') or 'بدون نام'}",
+                   InlineKeyboardMarkup([[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        save_data()
+        return
+
+    if d == "gift":
+        await show(q, "🎁 کد هدیه\nاگر کد هدیه داری بفرست:\n/code کدخودت\n\n"
+                       "هر کد فقط یک بار برای هر نفر قابل استفاده‌ست.",
+                   InlineKeyboardMarkup([[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        save_data()
+        return
+
+    save_data()
+    await show(q, panel_text(p), main_kb(q.message.chat.type == "private"))
+
+
+async def appurl_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """با /appurl https://... آدرس مینی‌اپ را ثبت کن."""
+    if not context.args or not context.args[0].startswith("https://"):
+        await update.message.reply_text("شکل درست:\n/appurl https://example.trycloudflare.com")
+        return
+    url = context.args[0].strip()
+    open(MINIAPP_FILE, "w", encoding="utf-8").write(url)
+    await update.message.reply_text("✅ آدرس مینی‌اپ ذخیره شد؛ دکمهٔ «📱 بازی کامل» اضافه شد")
+
+
+async def name_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """با /name <اسم> اسم خودت را عوض کن."""
+    uid = update.effective_user.id
+    p = get_player(uid)
+    if not context.args:
+        await update.message.reply_text(
+            "اسمت رو بعد از دستور بنویس، مثل:\n/name نیترو")
+        return
+    new_name = " ".join(context.args).strip()[:20]
+    p["owner"] = new_name
+    save_data()
+    await update.message.reply_text(f"✅ اسمت شد: {new_name}")
+
+
+async def attack_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    reload()
+    msg = update.message
+    if not msg.reply_to_message or not msg.reply_to_message.from_user:
+        await msg.reply_text("روی پیام کسی که می‌خوای بهش حمله کنی ریپلای کن و بنویس «حمله»")
+        return
+    target = msg.reply_to_message.from_user
+    if target.id == msg.from_user.id:
+        await msg.reply_text("به خودت نمی‌تونی حمله کنی 🙂")
+        return
+    result = do_attack(msg.from_user.id, target.id)
+    await msg.reply_text(result)
+
+
+async def code_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    reload()
+    uid = update.effective_user.id
+    p = get_player(uid)
+    accrue(p)
+    if not context.args:
+        await update.message.reply_text("کد رو بعد از /code بنویس، مثل /code WELCOME")
+        return
+    code = context.args[0].strip()
+    key = None
+    for k in GIFTS:
+        if k.lower() == code.lower():
+            key = k
+            break
+    if key is None:
+        await update.message.reply_text("این کد معتبر نیست ❌")
+        return
+    g = GIFTS[key]
+    claimed = g.get("claimed", [])
+    if str(uid) in claimed:
+        await update.message.reply_text("این کد رو قبلاً استفاده کردی 🙂")
+        return
+    uses = g.get("uses")
+    if uses is not None and len(claimed) >= uses:
+        await update.message.reply_text("ظرفیت این کد پر شده ❌")
+        return
+    g.setdefault("claimed", []).append(str(uid))
+    GIFTS[key] = g
+    save_gifts()
+    p["coins"] += int(g.get("amount", 0))
+    save_data()
+    await update.message.reply_text(
+        f"🎁 کد هدیه فعال شد!\n+{fmt(g['amount'])} سکه به حسابت اضافه شد.\n\n" + panel_text(p),
+        reply_markup=main_kb(update.effective_chat.type == "private"))
+
+
+async def newcode_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    if uid != OWNER_ID:
+        await update.message.reply_text("این دستور فقط برای مدیر رباته.")
+        return
+    if len(context.args) < 2:
+        await update.message.reply_text("شکل درست: /newcode CODE AMOUNT [USES]")
+        return
+    code = context.args[0].strip()
+    try:
+        amount = int(context.args[1])
+        uses = int(context.args[2]) if len(context.args) > 2 else None
+    except ValueError:
+        await update.message.reply_text("مبلغ و تعداد باید عدد باشن.")
+        return
+    GIFTS[code] = {"amount": amount, "uses": uses, "claimed": []}
+    save_gifts()
+    await update.message.reply_text(
+        f"✅ کد ساخته شد: {code}\nمبلغ: {fmt(amount)} سکه\n"
+        + (f"ظرفیت: {uses} نفر" if uses else "ظرفیت: نامحدود"))
+
+
+def main():
+    print(f"Shadow Empire War Bot — نسخهٔ {VERSION} در حال اجراست")
+    app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler(["panel", "game", "bazi"], panel_cmd))
+    app.add_handler(CommandHandler("code", code_cmd))
+    app.add_handler(CommandHandler("newcode", newcode_cmd))
+    app.add_handler(CommandHandler("name", name_cmd))
+    app.add_handler(CommandHandler("appurl", appurl_cmd))
+    app.add_handler(MessageHandler(
+        filters.TEXT & filters.Regex(r"^\s*(پنل بازی|پنل|بازی|پایتخت|کشورم)\s*$"), panel_cmd))
+    app.add_handler(MessageHandler(
+        filters.TEXT & filters.Regex(r"^\s*حمله\s*$") & filters.REPLY, attack_cmd))
+    app.add_handler(CallbackQueryHandler(on_button))
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
