@@ -128,7 +128,7 @@ def miniapp_url():
     return None
 
 
-def main_kb(private=False):
+def main_kb(private=False, is_owner=False):
     rows = [
         [InlineKeyboardButton("🏙 شهرها", callback_data="cities"),
          InlineKeyboardButton("🏘 روستاها", callback_data="villages")],
@@ -148,6 +148,8 @@ def main_kb(private=False):
     if url:
         rows.insert(0, [InlineKeyboardButton("📱 بازی کامل (مینی‌اپ)",
                                              web_app=WebAppInfo(url=url))])
+    if is_owner:
+        rows.append([InlineKeyboardButton("🛡 پنل مدیریت", callback_data="adminpanel")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -305,7 +307,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     hello = "خوش آمدی! شهر بساز، روستا و کارگاه بگیر، ارتش بساز."
     text = (hello + "\n\n" + panel_text(p)) if fresh else panel_text(p)
     msg = await update.message.reply_text(
-        text, reply_markup=main_kb(update.effective_chat.type == "private"))
+        text, reply_markup=main_kb(update.effective_chat.type == "private", uid == OWNER_ID))
     new_panel_message(msg, uid)
 
 
@@ -323,7 +325,7 @@ async def panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("اول کشورت رو انتخاب کن:", reply_markup=country_kb())
         return
     msg = await update.message.reply_text(
-        panel_text(p), reply_markup=main_kb(update.effective_chat.type == "private"))
+        panel_text(p), reply_markup=main_kb(update.effective_chat.type == "private", uid == OWNER_ID))
     new_panel_message(msg, uid)
 
 
@@ -354,7 +356,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         p["country"] = name
         p["name"] = name
         save_data()
-        await show(q, panel_text(p), main_kb(q.message.chat.type == "private"))
+        await show(q, panel_text(p), main_kb(q.message.chat.type == "private", uid == OWNER_ID))
         return
 
     accrue(p)
@@ -397,7 +399,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         p["welfare"] = min(100, p["welfare"] + 10)
         p["health"] = min(100, p["health"] + 10)
         save_data()
-        await show(q, f"✅ {name} ساخته شد! (+{fmt(inc)} در ساعت)\n\n" + panel_text(p), main_kb(q.message.chat.type == "private"))
+        await show(q, f"✅ {name} ساخته شد! (+{fmt(inc)} در ساعت)\n\n" + panel_text(p), main_kb(q.message.chat.type == "private", uid == OWNER_ID))
         return
 
     if d == "villages":
@@ -588,6 +590,11 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         save_data()
         return
 
+    if d == "adminpanel":
+        if uid == OWNER_ID:
+            await admin_list(q, 0)
+        return
+
     if d.startswith("adm:"):
         if uid != OWNER_ID:
             return
@@ -617,7 +624,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if d == "buyall":
         got, spent = buy_all(p)
         if spent == 0:
-            await show(q, "چیزی برای خریدن با این پول پیدا نشد 🤷\n\n" + panel_text(p), main_kb(q.message.chat.type == "private"))
+            await show(q, "چیزی برای خریدن با این پول پیدا نشد 🤷\n\n" + panel_text(p), main_kb(q.message.chat.type == "private", uid == OWNER_ID))
             save_data()
             return
         lines = [f"🛒 خرید همه انجام شد — {fmt(spent)} سکه خرج شد", ""]
@@ -631,7 +638,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             lines.append("🏗 پادگان ساخته شد")
         if got["airport"]:
             lines.append("🛫 فرودگاه ساخته شد")
-        await show(q, "\n".join(lines) + "\n\n" + panel_text(p), main_kb(q.message.chat.type == "private"))
+        await show(q, "\n".join(lines) + "\n\n" + panel_text(p), main_kb(q.message.chat.type == "private", uid == OWNER_ID))
         save_data()
         return
 
@@ -646,7 +653,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         p["tax"] = t
         p["satisfaction"] = max(0, 100 - max(0, t - 10) * 2)
         save_data()
-        await show(q, panel_text(p), main_kb(q.message.chat.type == "private"))
+        await show(q, panel_text(p), main_kb(q.message.chat.type == "private", uid == OWNER_ID))
         return
 
     if d == "capital":
@@ -687,7 +694,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     save_data()
-    await show(q, panel_text(p), main_kb(q.message.chat.type == "private"))
+    await show(q, panel_text(p), main_kb(q.message.chat.type == "private", uid == OWNER_ID))
 
 
 async def appurl_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -738,8 +745,14 @@ async def admin_list(msg, page):
 async def admin_view(q, uid):
     reload()
     pl = get_player(uid)
-    text = "🛡 پروفایل بازیکن\n\n" + player_profile_text(pl, uid)
+    import html as _html
+    prof = player_profile_text(pl, uid)
+    who = _html.escape(pl.get("owner") or "بدون نام")
+    prof = prof.replace(f"👤 {pl.get('owner') or 'بدون نام'}",
+                        f'👤 <a href="tg://user?id={uid}">{who}</a>', 1)
+    text = "🛡 پروفایل بازیکن\n\n" + prof
     kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton("👤 پروفایل تلگرام", url=f"tg://user?id={uid}")],
         [InlineKeyboardButton("🚫 بن دائم", callback_data=f"adm:b:{uid}:0"),
          InlineKeyboardButton("🚫 بن ۱ روز", callback_data=f"adm:b:{uid}:1")],
         [InlineKeyboardButton("🚫 بن ۷ روز", callback_data=f"adm:b:{uid}:7"),
@@ -747,7 +760,11 @@ async def admin_view(q, uid):
         [InlineKeyboardButton("✅ رفع بن", callback_data=f"adm:u:{uid}")],
         [InlineKeyboardButton("⬅️ برگشت", callback_data="adm:p:0")],
     ])
-    await show(q, text, kb)
+    try:
+        await q.edit_message_text(text, reply_markup=kb, parse_mode="HTML")
+    except BadRequest as e:
+        if "not modified" not in str(e).lower():
+            await q.edit_message_text(text, reply_markup=kb)
 
 
 async def admin_ban(q, uid, days):
@@ -935,7 +952,7 @@ async def code_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     save_data()
     await update.message.reply_text(
         f"🎁 کد هدیه فعال شد!\n+{fmt(g['amount'])} سکه به حسابت اضافه شد.\n\n" + panel_text(p),
-        reply_markup=main_kb(update.effective_chat.type == "private"))
+        reply_markup=main_kb(update.effective_chat.type == "private", uid == OWNER_ID))
 
 
 async def newcode_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
