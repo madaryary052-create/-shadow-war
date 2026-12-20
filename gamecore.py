@@ -244,6 +244,16 @@ def new_player(name="کشور من"):
         "tax": 0, "spent": 0, "last": time.time(), "v": 14,
     }
 
+def peek_player(uid):
+    """فقط خواندن؛ اگر بازیکن نبود None (بازیکن جدید نمی‌سازد)."""
+    key = str(uid)
+    if key in DATA:
+        return DATA[key]
+    if DB_URL:
+        return db_load_player(key)
+    return None
+
+
 def get_player(uid):
     key = str(uid)
     p = DATA.get(key)
@@ -586,72 +596,138 @@ def do_attack(att_uid, def_uid):
     save_data()
     return "\n".join(lines)
 
-def leaderboard_text():
+def _ranked(by="income", limit=10):
+    """برمی‌گرداند: [(uid, player), ...] مرتب‌شده."""
+    out = []
     if DB_URL:
-        st = db_stats("income", 10)
-        if not st:
-            return "هنوز کسی بازی رو شروع نکرده 🏆"
-        lines = ["🏆 برترین‌های کشورها", ""]
-        for i, (uid, owner, country, inc, pw, cities) in enumerate(st, 1):
-            fl = WORLD.get(country, {}).get("f", "")
-            medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}.")
-            lines.append(f"{medal} {owner or 'بدون نام'} — {fl} {country} | "
-                         f"{fmt(inc)} در ساعت | {cities} شهر | ⚔️ {pw:,}")
-        return "\n".join(lines)
-    rows = []
-    for uid_key, pl in DATA.items():
-        if not pl.get("country"):
-            continue
-        inc = city_income(pl)
-        if inc <= 0 and not pl.get("built"):
-            continue
-        rows.append((inc, pl))
-    rows.sort(key=lambda x: x[0], reverse=True)
+        rows = db_stats(by, 30)
+        for uid, owner, country, inc, pw, cities in rows:
+            pl = db_load_player(uid)
+            if pl:
+                out.append((uid, pl))
+    else:
+        for uid, pl in DATA.items():
+            if pl.get("country"):
+                out.append((uid, pl))
+        out.sort(key=lambda kv: city_income(kv[1]) if by == "income" else army_power(kv[1]),
+                 reverse=True)
+    return out[:limit]
+
+
+def _line_player(i, pl, by="income"):
+    medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}.")
+    who = pl.get("owner") or "بدون نام"
+    fl = WORLD.get(pl.get("country"), {}).get("f", "")
+    inc = city_income(pl)
+    pw = army_power(pl)
+    cities_n = len(pl.get("built", []))
+    units = sum((pl.get("units") or {}).values())
+    planes = sum((pl.get("planes") or {}).values())
+    parts = [f"{medal} {who} — {fl} {pl.get('country', '')}"]
+    parts.append(f"💰 {fmt(pl.get('coins', 0))} سکه")
+    parts.append(f"📈 {fmt(inc)} در ساعت")
+    parts.append(f"🏙 {cities_n} شهر")
+    parts.append(f"⚔️ {pw:,} قدرت")
+    parts.append(f"👮 {units} سرباز / ✈️ {planes} هواپیما")
+    return "\n".join(parts)
+
+
+def leaderboard_text():
+    rows = _ranked("income", 10)
+    rows = [(u, pl) for u, pl in rows if city_income(pl) > 0 or pl.get("built")]
     if not rows:
         return "هنوز کسی بازی رو شروع نکرده 🏆"
-    lines = ["🏆 برترین‌های کشورها", ""]
-    for i, (inc, pl) in enumerate(rows[:10], 1):
-        who = pl.get("owner") or "بدون نام"
-        fl = WORLD.get(pl.get("country"), {}).get("f", "")
-        medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}.")
-        lines.append(f"{medal} {who} — {fl} {pl.get('country','')} | "
-                     f"{fmt(inc)} در ساعت | {len(pl.get('built', []))} شهر | "
-                     f"⚔️ {army_power(pl):,}")
-    return "\n".join(lines)
+    lines = ["🏆 برترین کشورها (بر اساس درآمد ساعتی)", ""]
+    for i, (uid, pl) in enumerate(rows, 1):
+        lines.append(_line_player(i, pl))
+        lines.append("")
+    return "\n".join(lines).strip()
+
 
 def army_top_text():
-    if DB_URL:
-        st = db_stats("power", 10)
-        st = [r for r in st if r[4] > 0]
-        if not st:
-            return "هنوز هیچ ارتشی ساخته نشده ⚔️"
-        lines = ["🏆 برترین ارتش‌ها", ""]
-        for i, (uid, owner, country, inc, pw, cities) in enumerate(st[:10], 1):
-            fl = WORLD.get(country, {}).get("f", "")
-            medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}.")
-            lines.append(f"{medal} {owner or 'بدون نام'} — {fl} {country} | ⚔️ {pw:,}")
-        return "\n".join(lines)
-    rows = []
-    for uid_key, pl in DATA.items():
-        if not pl.get("country"):
-            continue
-        pw = army_power(pl)
-        if pw <= 0:
-            continue
-        rows.append((pw, pl))
-    rows.sort(key=lambda x: x[0], reverse=True)
+    rows = _ranked("power", 15)
+    rows = [(u, pl) for u, pl in rows if army_power(pl) > 0]
     if not rows:
         return "هنوز هیچ ارتشی ساخته نشده ⚔️"
-    lines = ["🏆 برترین ارتش‌ها", ""]
-    for i, (pw, pl) in enumerate(rows[:10], 1):
-        who = pl.get("owner") or "بدون نام"
-        fl = WORLD.get(pl.get("country"), {}).get("f", "")
-        medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}.")
-        units = sum((pl.get("units") or {}).values())
-        planes = sum((pl.get("planes") or {}).values())
-        lines.append(f"{medal} {who} — {fl} {pl.get('country','')} | ⚔️ {pw:,} | "
-                     f"سرباز {units} | هواپیما {planes}")
+    lines = ["🏆 برترین ارتش‌ها (بر اساس قدرت)", ""]
+    for i, (uid, pl) in enumerate(rows[:10], 1):
+        lines.append(_line_player(i, pl))
+        lines.append("")
+    return "\n".join(lines).strip()
+
+
+def all_players_brief():
+    """[(uid, owner, country, banned_flag, ban_until)]"""
+    out = []
+    if DB_URL:
+        conn = _pg()
+        cur = conn.cursor()
+        cur.execute("SELECT uid, data FROM players")
+        rows = cur.fetchall()
+        for uid, d in rows:
+            try:
+                pl = json.loads(d)
+            except Exception:
+                continue
+            out.append((uid, pl.get("owner") or "بدون نام", pl.get("country") or "",
+                        bool(pl.get("banned")), pl.get("ban_until", 0) or 0))
+    else:
+        for uid, pl in DATA.items():
+            out.append((uid, pl.get("owner") or "بدون نام", pl.get("country") or "",
+                        bool(pl.get("banned")), pl.get("ban_until", 0) or 0))
+    out.sort(key=lambda r: r[1])
+    return out
+
+
+def player_profile_text(pl, uid=""):
+    fl = WORLD.get(pl.get("country"), {}).get("f", "")
+    lines = [
+        f"👤 {pl.get('owner') or 'بدون نام'}  (ID: {uid})",
+        f"{fl} کشور: {pl.get('country') or '—'}",
+        f"💰 سکه: {fmt(pl.get('coins', 0))}",
+        f"📈 درآمد ساعتی: {fmt(city_income(pl))}",
+        f"🏙 شهرها: {len(pl.get('built', []))} — مساحت {country_area(pl):,} کیلومتر",
+        f"🏘 روستاها: {sum(len(v) for v in (pl.get('villages') or {}).values())}",
+        f"⚔️ قدرت ارتش: {army_power(pl):,}",
+        f"👮 سرباز: {sum((pl.get('units') or {}).values())} / ✈️ هواپیما: {sum((pl.get('planes') or {}).values())}",
+        f"🚩 اشغال‌شده: {len(pl.get('holds') or [])} / 💔 از دست رفته: {len(pl.get('lost') or [])}",
+        f"💰 مجموع خرج: {fmt(pl.get('spent', 0))}",
+        f"🚫 وضعیت: {'بن دائم' if pl.get('banned') else ('بن تا ' + time.strftime('%H:%M %d/%m', time.gmtime(pl['ban_until'])) if pl.get('ban_until', 0) > time.time() else 'آزاد')}",
+    ]
     return "\n".join(lines)
+
+
+def is_banned(pl):
+    return bool(pl.get("banned")) or (pl.get("ban_until", 0) or 0) > time.time()
+
+
+def ban_text(pl):
+    if pl.get("banned"):
+        return "🚫 حساب شما برای همیشه از بازی بن شده."
+    if (pl.get("ban_until", 0) or 0) > time.time():
+        mins = int((pl["ban_until"] - time.time()) // 60) + 1
+        h, m = divmod(mins, 60)
+        return f"🚫 حساب شما بن شده — حدود {h} ساعت و {m} دقیقه دیگر باز می‌شود."
+    return ""
+
+
+def transfer_coins(sender, target, amount):
+    """انتقال سکه؛ برمی‌گرداند متن نتیجه."""
+    amount = int(amount)
+    if amount <= 0:
+        return "مبلغ نامعتبره."
+    if sender is target:
+        return "به خودت نمی‌تونی انتقال بدی 🙂"
+    accrue(sender)
+    accrue(target)
+    if sender.get("coins", 0) < amount:
+        return f"پول کافی نداری (موجودی: {fmt(sender.get('coins', 0))})"
+    sender["coins"] -= amount
+    target["coins"] += amount
+    save_data()
+    return (f"✅ {fmt(amount)} سکه به {target.get('owner') or 'بدون نام'} منتقل شد\n"
+            f"موجودی تو: {fmt(sender['coins'])}")
+
 
 def buy_all(p):
     """ارزان‌ترین خریدهای ممکن را تا جایی که پول هست انجام می‌دهد."""

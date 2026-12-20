@@ -293,6 +293,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     p["owner"] = update.effective_user.first_name or ""
     accrue(p)
     save_data()
+    if is_banned(p):
+        await update.message.reply_text(ban_text(p))
+        return
     if not p["country"]:
         await update.message.reply_text(
             f"🕹 خوش آمدی!\n{fmt(START_MONEY)} سکه هدیه گرفتی 🎁\n\n"
@@ -313,6 +316,9 @@ async def panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     p["owner"] = update.effective_user.first_name or ""
     accrue(p)
     save_data()
+    if is_banned(p):
+        await update.message.reply_text(ban_text(p))
+        return
     if not p["country"]:
         await update.message.reply_text("اول کشورت رو انتخاب کن:", reply_markup=country_kb())
         return
@@ -336,6 +342,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     reload()
     p = get_player(uid)
+    if is_banned(p):
+        return
     d = q.data
 
     # انتخاب کشور
@@ -580,6 +588,20 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         save_data()
         return
 
+    if d.startswith("adm:"):
+        if uid != OWNER_ID:
+            return
+        parts = d.split(":")
+        if parts[1] == "p":
+            await admin_list(q, int(parts[2]))
+        elif parts[1] == "v":
+            await admin_view(q, parts[2])
+        elif parts[1] == "b":
+            await admin_ban(q, parts[2], parts[3])
+        elif parts[1] == "u":
+            await admin_unban(q, parts[2])
+        return
+
     if d == "toparmy":
         await show(q, army_top_text(), InlineKeyboardMarkup(
             [[InlineKeyboardButton("بازگشت", callback_data="army")]]))
@@ -676,6 +698,130 @@ async def appurl_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     url = context.args[0].strip()
     open(MINIAPP_FILE, "w", encoding="utf-8").write(url)
     await update.message.reply_text("✅ آدرس مینی‌اپ ذخیره شد؛ دکمهٔ «📱 بازی کامل» اضافه شد")
+
+
+async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """پنل مدیریت: /admin"""
+    if update.effective_user.id != OWNER_ID:
+        return
+    await admin_list(update.message, 0)
+
+
+ADMIN_PAGE = 10
+
+
+async def admin_list(msg, page):
+    rows = all_players_brief()
+    total = len(rows)
+    pages = max(1, (total + ADMIN_PAGE - 1) // ADMIN_PAGE)
+    page = max(0, min(page, pages - 1))
+    chunk = rows[page * ADMIN_PAGE:(page + 1) * ADMIN_PAGE]
+    kb = []
+    for uid, owner, country, banned, bu in chunk:
+        mark = "🚫 " if banned else ""
+        kb.append([InlineKeyboardButton(f"{mark}{owner} — {country}",
+                                        callback_data=f"adm:v:{uid}")])
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton("⬅️ قبلی", callback_data=f"adm:p:{page - 1}"))
+    if page < pages - 1:
+        nav.append(InlineKeyboardButton("بعدی ➡️", callback_data=f"adm:p:{page + 1}"))
+    if nav:
+        kb.append(nav)
+    text = f"👥 بازیکن‌ها: {total}\nصفحهٔ {page + 1} از {pages}\nروی اسم بزن تا پروفایل باز شه:"
+    if hasattr(msg, "edit_message_text"):
+        await show(msg, text, InlineKeyboardMarkup(kb))
+    else:
+        await msg.reply_text(text, reply_markup=InlineKeyboardMarkup(kb))
+
+
+async def admin_view(q, uid):
+    reload()
+    pl = get_player(uid)
+    text = "🛡 پروفایل بازیکن\n\n" + player_profile_text(pl, uid)
+    kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🚫 بن دائم", callback_data=f"adm:b:{uid}:0"),
+         InlineKeyboardButton("🚫 بن ۱ روز", callback_data=f"adm:b:{uid}:1")],
+        [InlineKeyboardButton("🚫 بن ۷ روز", callback_data=f"adm:b:{uid}:7"),
+         InlineKeyboardButton("🚫 بن ۳۰ روز", callback_data=f"adm:b:{uid}:30")],
+        [InlineKeyboardButton("✅ رفع بن", callback_data=f"adm:u:{uid}")],
+        [InlineKeyboardButton("⬅️ برگشت", callback_data="adm:p:0")],
+    ])
+    await show(q, text, kb)
+
+
+async def admin_ban(q, uid, days):
+    reload()
+    pl = get_player(uid)
+    if int(days) == 0:
+        pl["banned"] = True
+        pl["ban_until"] = 0
+        msg = f"🚫 {pl.get('owner') or uid} برای همیشه بن شد"
+    else:
+        pl["ban_until"] = time.time() + int(days) * 86400
+        pl["banned"] = False
+        msg = f"🚫 {pl.get('owner') or uid} برای {days} روز بن شد"
+    save_data()
+    await q.answer(msg, show_alert=True)
+    await admin_view(q, uid)
+
+
+async def admin_unban(q, uid):
+    reload()
+    pl = get_player(uid)
+    pl["banned"] = False
+    pl["ban_until"] = 0
+    save_data()
+    await q.answer("✅ بن برداشته شد", show_alert=True)
+    await admin_view(q, uid)
+
+
+async def pay_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """انتقال سکه با ریپلای: /pay 500000  یا  «انتقال 500000»"""
+    uid = update.effective_user.id
+    msg = update.message
+    if not msg.reply_to_message or not msg.reply_to_message.from_user:
+        await msg.reply_text("روی پیام کسی که می‌خوای پول بهش بدی ریپلای کن و بنویس «انتقال 500000»")
+        return
+    target = msg.reply_to_message.from_user
+    if target.id == uid:
+        await msg.reply_text("به خودت نمی‌تونی انتقال بدی 🙂")
+        return
+    if context.args:
+        raw = context.args[0]
+    else:
+        raw = (msg.text or "").replace("انتقال", "").strip().split()[0] if (msg.text or "").strip() else ""
+    raw = raw.replace("،", "").replace(",", "").strip()
+    mult = 1
+    if raw[-1:].lower() in ("k", "ک"):
+        mult = 1_000
+        raw = raw[:-1]
+    elif raw[-1:].lower() in ("m", "م"):
+        mult = 1_000_000
+        raw = raw[:-1]
+    trans = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+    raw = raw.translate(trans)
+    try:
+        amount = int(float(raw)) * mult
+    except Exception:
+        await msg.reply_text("مبلغ درست نیست؛ مثل «انتقال 500000» یا «انتقال 2m»")
+        return
+    reload()
+    snd = get_player(uid)
+    rcv = peek_player(target.id)
+    if is_banned(snd):
+        await msg.reply_text(ban_text(snd))
+        return
+    if not rcv or not rcv.get("country"):
+        await msg.reply_text("این نفر هنوز بازی رو شروع نکرده.")
+        return
+    if is_banned(rcv):
+        await msg.reply_text("این بازیکن بن شده.")
+        return
+    if is_banned(snd):
+        await msg.reply_text(ban_text(snd))
+        return
+    await msg.reply_text(transfer_coins(snd, rcv, amount))
 
 
 async def name_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -825,6 +971,10 @@ def main():
     app.add_handler(CommandHandler("appurl", appurl_cmd))
     app.add_handler(CommandHandler("backup", backup_cmd))
     app.add_handler(CommandHandler("resetall", resetall_cmd))
+    app.add_handler(CommandHandler("admin", admin_cmd))
+    app.add_handler(CommandHandler("pay", pay_cmd))
+    app.add_handler(MessageHandler(
+        filters.TEXT & filters.Regex(r"^\s*انتقال\s+.+$") & filters.REPLY, pay_cmd))
     app.add_handler(MessageHandler(filters.Document.ALL, restore_doc))
     app.add_handler(MessageHandler(
         filters.TEXT & filters.Regex(r"^\s*(پنل بازی|پنل|بازی|پایتخت|کشورم)\s*$"), panel_cmd))
