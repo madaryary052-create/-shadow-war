@@ -224,7 +224,7 @@ def sources_kb(p):
         rows.append([InlineKeyboardButton("اول یک شهر بساز", callback_data="noop")])
     for ci in p["built"]:
         name = cities(p)[ci][0]
-        total = sum(source_level(p, ci, si) for si in range(2))
+        total = sum(source_level(p, ci, si) for si in range(len(source_names(p))))
         rows.append([InlineKeyboardButton(f"🏭 {name} (جمع لول {total})",
                                           callback_data=f"src:{ci}")])
     rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
@@ -495,7 +495,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if d.startswith("upall:"):
         ci = int(d.split(":")[1])
         gained, spent = 0, 0
-        for si in range(2):
+        for si in range(len(source_names(p))):
             while True:
                 lvl = source_level(p, ci, si)
                 if lvl >= SOURCE_MAX_LEVEL:
@@ -509,11 +509,11 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 gained += 1
                 spent += cost
         if gained == 0:
-            if all(source_level(p, ci, si) >= SOURCE_MAX_LEVEL for si in range(2)):
+            if all(source_level(p, ci, si) >= SOURCE_MAX_LEVEL for si in range(len(source_names(p)))):
                 txt = "هر دو منبع این شهر فول شد ✅"
             else:
                 nxt = min(source_cost(source_level(p, ci, si))
-                          for si in range(2)
+                          for si in range(len(source_names(p)))
                           if source_level(p, ci, si) < SOURCE_MAX_LEVEL)
                 txt = f"پول کافی نداری!\nارتقای بعدی: {fmt(nxt)}\nموجودی: {fmt(p['coins'])}"
             await show(q, txt + "\n\n" + city_sources_text(p, ci), city_sources_kb(p, ci))

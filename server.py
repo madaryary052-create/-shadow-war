@@ -52,7 +52,7 @@ def state(uid):
                                 "lvl": G.source_level(p, ci, si),
                                 "costF": "MAX" if G.source_level(p, ci, si) >= G.SOURCE_MAX_LEVEL
                                          else G.fmt(G.source_cost(G.source_level(p, ci, si)))}
-                               for si in range(2)]}
+                               for si in range(len(G.source_names(p)))]}
                     for ci in p["built"]],
         "army": {"civ": G.count_civs(p), "houses": p.get("houses", 0),
                  "houseCostF": G.fmt(G.HOUSE_COST),
@@ -165,7 +165,7 @@ def act(uid, data):
     elif a == "upall":
         ci = int(data["ci"])
         spent = 0
-        for si in range(2):
+        for si in range(len(G.source_names(p))):
             while True:
                 lvl = G.source_level(p, ci, si)
                 if lvl >= G.SOURCE_MAX_LEVEL:
