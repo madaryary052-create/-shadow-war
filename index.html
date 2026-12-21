@@ -180,9 +180,9 @@ function render(){
   else if (TAB === 'cities') {
     s.cities.forEach(c=>{
       const built = c.built;
-      const d = el(`<div class="card"><h3>${built?'✅':'🏙'} ${c.name}</h3>
+      const d = el(`<div class="card"><h3>${built?'✅':(c.locked?'🔒':'🏙')} ${c.name}</h3>
         <div class="muted">قیمت ${c.costF} • ساعتی ${c.incF}</div>
-        ${built?'':'<button class="btn gold">ساخت</button>'}</div>`);
+        ${built?'':(c.locked?'<div class="muted">🔒 قفل — اول شهر قبلی رو بساز</div>':'<button class="btn gold">ساخت</button>')}</div>`);
       const b = d.querySelector('button');
       if (b) b.onclick = ()=>act({action:'build', i:c.i});
       t.appendChild(d);

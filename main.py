@@ -184,6 +184,9 @@ def cities_kb(p):
     for i, (name, cost, inc) in enumerate(cities(p)):
         if i in p["built"]:
             rows.append([InlineKeyboardButton(f"✅ {name} — ساخته شد", callback_data="noop")])
+        elif city_locked(p, i):
+            rows.append([InlineKeyboardButton(
+                f"🔒 {name} — {fmt(cost)} (قفل)", callback_data=f"build:{i}")])
         else:
             rows.append([InlineKeyboardButton(
                 f"🏙 {name} — {fmt(cost)} (ساعتی {fmt(inc)})", callback_data=f"build:{i}")])
@@ -314,6 +317,10 @@ def tax_kb(current):
 
 async def show(q, text, kb):
     try:
+        await q.answer()
+    except Exception:
+        pass
+    try:
         await q.edit_message_text(text, reply_markup=kb)
     except BadRequest as e:
         if "not modified" not in str(e).lower():
@@ -379,7 +386,6 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         PANELS[str(q.message.message_id)] = str(uid)
         save_panels()
 
-    await q.answer()
     reload()
     p = get_player(uid)
     if is_banned(p):

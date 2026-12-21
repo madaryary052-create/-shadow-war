@@ -36,7 +36,7 @@ def state(uid):
         "tax": p["tax"],
         "power": G.army_power(p),
         "cities": [{"i": i, "name": n, "costF": G.fmt(c), "incF": G.fmt(inc),
-                    "built": i in p["built"]}
+                    "built": i in p["built"], "locked": G.city_locked(p, i)}
                    for i, (n, c, inc) in enumerate(G.cities(p))],
         "villages": [{"ci": ci, "name": G.cities(p)[ci][0],
                       "bought": len(p["villages"].get(str(ci), [])),
@@ -119,6 +119,8 @@ def act(uid, data):
         name, cost, inc = G.cities(p)[i]
         if i in p["built"]:
             msg = "این شهر رو قبلاً ساختی"
+        elif G.city_locked(p, i):
+            msg = "🔒 این شهر قفله — اول شهر قبلی رو بساز"
         elif p["coins"] < cost:
             msg = f"پول کافی نداری ({G.fmt(cost)})"
         else:
