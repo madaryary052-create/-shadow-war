@@ -567,7 +567,7 @@ def army_text(p):
         up = sum(1 for e in army if int(e[2]) >= MAX_UPGRADE)
         lines.append(f"⏫ فول‌ارتقا: {up} | میانگین لول: {sum(int(e[2]) for e in army) / len(army):.1f}")
     lines += ["",
-              f"🏘 مردم غیرنظامی (برای استخدام): {count_civs(p)}",
+              f"🏘 مردم غیرنظامی: {count_civs(p)}",
               f"🧑‍🤝‍🧑 کل مردم: {total_people(p)} — 🏠 خانه‌ها: {p.get('houses', 0)}",
               f"⚔️ قدرت کل: {army_power(p):,}",
               f"💰 موجودی: {fmt(p['coins'])} سکه"]
@@ -1373,18 +1373,26 @@ def build_house(p):
     p["pop"] = p.get("pop", 0) + 4
     k = _random.randint(1, 3)
     cv = civs(p)
-    new_soldiers = []
+    new_soldiers, elite_found = [], []
     for i in range(4):
         g = roll_grade(p)
         if i < k:
             t = _random.choices(range(4), weights=[5, 2, 3, 3])[0]
             p.setdefault("army", []).append([t, g, 0])
             new_soldiers.append(soldier_label([t, g, 0]))
+            if g > 0:
+                elite_found.append(f"{GRADE_LABELS[t][min(g, 2)]} {SOLDIER_TYPES[t]} (سرباز)")
         else:
             cv.append(g)
+            if g > 0:
+                tag = "🔵 کمیاب" if g == 1 else "🟣 افسانه‌ای"
+                elite_found.append(f"{tag} (غیرنظامی)")
     msg = (f"🏠 خانه ساخته شد! +۴ نفر به مردم اضافه شد\n"
            f"🪖 از این ۴ نفر {k} نفر سرباز شدن: " + "، ".join(new_soldiers) +
            f"\n🏘 غیرنظامی‌ها: {len(cv)}")
+    if elite_found:
+        msg = ("🎉 تبریک! تو یه مردم درجه‌دار گرفتی:\n• " + "\n• ".join(elite_found) +
+               "\n\n" + msg)
     return msg
 
 
@@ -1476,6 +1484,7 @@ def house_text(p):
         "",
         f"قیمت هر خانه: {fmt(HOUSE_COST)}",
         "هر خانه ۴ نفر به مردم اضافه می‌کند؛ ۱ تا ۳ نفرشان با شانس سرباز می‌شوند.",
+        "درجهٔ هر نفر (ساده / کمیاب / افسانه‌ای) هم شانسی است و به خوبی و امنیت کشور بستگی دارد.",
         f"💰 موجودی: {fmt(p['coins'])} سکه",
     ])
 

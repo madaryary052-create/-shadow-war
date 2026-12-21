@@ -248,15 +248,10 @@ def city_sources_kb(p, ci):
 
 
 def army_kb(p):
-    rows = []
-    lu = legend_units(p)
-    for t in range(4):
-        rows.append([InlineKeyboardButton(
-            f"{SOLDIER_ICON[t]} {lu[t]}", callback_data=f"army:t:{t}")])
-    rows.append([InlineKeyboardButton("⭐ افراد درجه‌دار", callback_data="elite")])
-    rows.append([InlineKeyboardButton("🧑‍🤝‍🧑 مردم ارتش", callback_data="roster")])
-    rows.append([InlineKeyboardButton("🏆 برترین‌های ارتش", callback_data="toparmy")])
-    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    rows = [[InlineKeyboardButton("⭐ افراد درجه‌دار", callback_data="elite")],
+            [InlineKeyboardButton("🧑‍🤝‍🧑 مردم ارتش", callback_data="roster")],
+            [InlineKeyboardButton("🏆 برترین‌های ارتش", callback_data="toparmy")],
+            [InlineKeyboardButton("بازگشت", callback_data="back")]]
     return InlineKeyboardMarkup(rows)
 
 
@@ -284,9 +279,14 @@ def army_type_kb(p, t):
 
 def elite_kb(p):
     rows = []
-    for g, lbl in ((2, "🟣 افسانه‌ای"), (1, "🔵 کمیاب")):
-        if count_civs(p, g) > 0:
-            rows.append([InlineKeyboardButton(f"{lbl} — {count_civs(p, g)} نفر", callback_data=f"eli:g:{g}")])
+    if count_civs(p, 1) > 0:
+        rows.append([InlineKeyboardButton(
+            f"🔵 کمیاب → نیزه‌دار دلاور ({count_civs(p, 1)} نفر)",
+            callback_data="eli:set:1:3")])
+    if count_civs(p, 2) > 0:
+        rows.append([InlineKeyboardButton(
+            f"🟣 افسانه‌ای → نیزه‌دار پادشاه ({count_civs(p, 2)} نفر)",
+            callback_data="eli:set:2:3")])
     rows.append([InlineKeyboardButton("⬅️ برگشت", callback_data="army")])
     return InlineKeyboardMarkup(rows)
 
@@ -675,12 +675,17 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ci = idx - len(army)
                 cv = civs(p)
                 gr = int(cv[ci]) if ci < len(cv) else 0
-                lu = legend_units(p)
-                glabel = GRADE_LABELS[0][min(gr, 2)]
-                kb = InlineKeyboardMarkup([
-                    [InlineKeyboardButton(f"{SOLDIER_ICON[t]} {lu[t]}", callback_data=f"ros:mk:{idx}:{t}")]
-                    for t in range(4)] + [[InlineKeyboardButton("⬅️ برگشت", callback_data="roster")]])
-                await show(q, f"🏠 {nm}\nغیرنظامی ({glabel}) — به چی تبدیلش کنم؟", kb)
+                rows_ = []
+                if gr == 1:
+                    rows_.append([InlineKeyboardButton("🔵 تبدیل به نیزه‌دار دلاور", callback_data=f"ros:mk:{idx}:3")])
+                    desc = "کمیاب — می‌تونه نیزه‌دار دلاور بشه"
+                elif gr == 2:
+                    rows_.append([InlineKeyboardButton("🟣 تبدیل به نیزه‌دار پادشاه", callback_data=f"ros:mk:{idx}:3")])
+                    desc = "افسانه‌ای — می‌تونه نیزه‌دار پادشاه بشه"
+                else:
+                    desc = "ساده — قابل تبدیل به سرباز نیست"
+                rows_.append([InlineKeyboardButton("⬅️ برگشت", callback_data="roster")])
+                await show(q, f"🏠 {nm}\nغیرنظامی: {desc}", InlineKeyboardMarkup(rows_))
         elif parts[1] == "up":
             msg = upgrade_soldier(p, idx)
             save_data()

@@ -232,10 +232,9 @@ function render(){
     let html = `<div class="card"><h3>⚔️ ارتش — قدرت ${s.power.toLocaleString()}</h3>
       <div class="row"><span class="muted">🪖 سربازها</span><span>${A.total}</span></div>
       <div class="row"><span class="muted">🏘 غیرنظامی</span><span>${A.civ}</span></div>`;
-    html += '<div class="card"><h3>➕ استخدام سرباز</h3>';
-    A.types.forEach(u=>{ html += `<div class="listitem"><span>${u.icon} ${u.name} × ${u.n}</span>
-        <button class="btn small gold" data-unit="${u.t}">${u.costF}</button></div>`; });
-    html += '</div>';
+    html += '<div class="card"><h3>🪖 نیروها</h3>';
+    A.types.forEach(u=>{ html += `<div class="listitem"><span>${u.icon} ${u.name}</span><span>${u.n}</span></div>`; });
+    html += '<div class="muted" style="margin-top:6px">سربازها از خانه‌هایی که می‌خری به دست می‌آیند</div></div>';
     t.innerHTML = html;
     t.querySelectorAll('[data-act]').forEach(b=> b.onclick = ()=>act({action:'house'}));
     t.querySelectorAll('[data-unit]').forEach(b=> b.onclick = ()=>act({action:'buyunit', i:b.dataset.unit}));
