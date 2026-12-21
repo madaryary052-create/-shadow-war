@@ -1529,27 +1529,43 @@ def elite_text(p):
 
 
 def roster_page(p, page, size=20):
-    """فهرست مردم سرزمین: [(index, name, is_soldier, label)]"""
-    total = total_people(p)
-    pages = max(1, (total + size - 1) // size)
-    page = max(0, min(page, pages - 1))
+    """مردم ارتش: سربازها + غیرنظامی‌های قابل تبدیل (کمیاب/افسانه‌ای)."""
     army = p.get("army") or []
     cv = civs(p)
-    out = []
+    items = []
+    for ai, e in enumerate(army):
+        items.append(("s", ai, person_name(p, ai), soldier_label(e)))
+    base = len(army)
+    for ci, gr in enumerate(cv):
+        if int(gr) > 0:
+            tag = "🔵 کمیاب — قابل تبدیل" if int(gr) == 1 else "🟣 افسانه‌ای — قابل تبدیل"
+            items.append(("c", ci, person_name(p, base + ci), tag))
+    total = len(items)
+    pages = max(1, (total + size - 1) // size)
+    page = max(0, min(page, pages - 1))
     start = page * size
-    for idx in range(start, min(total, start + size)):
-        if idx < len(army):
-            out.append((idx, person_name(p, idx), True, soldier_label(army[idx])))
-        else:
-            ci = idx - len(army)
-            gr = int(cv[ci]) if ci < len(cv) else 0
-            tag = {0: "🏠 غیرنظامی", 1: "🔵 غیرنظامی کمیاب", 2: "🟣 غیرنظامی افسانه‌ای"}[min(gr, 2)]
-            out.append((idx, person_name(p, idx), False, tag))
+    return items[start:start + size], page, pages, total
+
+
+def people_simple_page(p, page, size=20):
+    """مردم عادی: غیرنظامی‌های ساده."""
+    cv = civs(p)
+    base = len(p.get("army") or [])
+    idxs = [ci for ci, gr in enumerate(cv) if int(gr) == 0]
+    total = len(idxs)
+    pages = max(1, (total + size - 1) // size)
+    page = max(0, min(page, pages - 1))
+    start = page * size
+    out = [(ci, person_name(p, base + ci), "🏠 مردم ساده") for ci in idxs[start:start + size]]
     return out, page, pages, total
 
 
+def people_simple_text(p):
+    return (f"👥 مردم سرزمین: {count_civs(p, 0)} نفر عادی\n"
+            f"🪖 سربازها: {len(p.get('army') or [])} | 🔵 کمیاب: {count_civs(p, 1)} | 🟣 افسانه‌ای: {count_civs(p, 2)}")
+
+
 def roster_text(p):
-    return (f"🧑‍🤝‍🧑 مردم سرزمین: {total_people(p)} نفر\n"
-            f"🏠 خانه‌ها: {p.get('houses', 0)}\n"
-            f"🪖 سربازها: {len(p.get('army') or [])} | 🏘 غیرنظامی: {count_civs(p)}\n"
+    return (f"🪖 مردم ارتش (سربازها و قابل‌تبدیل‌ها)\n"
+            f"🪖 سرباز: {len(p.get('army') or [])} | 🔵 کمیاب: {count_civs(p, 1)} | 🟣 افسانه‌ای: {count_civs(p, 2)}\n"
             f"⚔️ قدرت ارتش: {army_power(p):,}")
