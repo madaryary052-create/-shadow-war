@@ -58,7 +58,7 @@ def state(uid):
                  "houseCostF": G.fmt(G.HOUSE_COST),
                  "total": len(p.get("army") or []),
                  "types": [{"t": t, "name": G.legend_units(p)[t], "icon": G.SOLDIER_ICON[t],
-                            "costF": G.fmt(G.SOLDIER_COST[t]),
+                            "costF": G.fmt(G.soldier_cost(t, 0)),
                             "n": sum(1 for e in (p.get("army") or []) if int(e[0]) == t)}
                            for t in range(4)]},
         "houses": {"n": p.get("houses", 0), "costF": G.fmt(G.HOUSE_COST),
