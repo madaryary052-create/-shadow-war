@@ -1411,14 +1411,12 @@ def house_limit(p):
 
 def house_block_reason(p):
     if not p.get("built"):
-        return "اول شهر اول رو بساز."
-    if 0 not in p["villages"].get("0", []) or len(p["villages"].get("0", [])) < 3:
-        return ("اول باید شهر اول و همهٔ روستاهاش (۳ تا) رو بخری، بعد می‌تونی خانه بخری.\n"
-                f"🏘 روستاهای ساخته‌شده: {len(p['villages'].get('0', []))} از ۳")
+        return "⚠️ اول باید شهر بخری! بعد روستاهاش رو کامل کنی، اون وقت می‌تونی خانه بخری."
+    if len(p["villages"].get("0", [])) < 3:
+        return (f"⚠️ اول باید روستاهای شهر اول رو کامل بخری! ({len(p['villages'].get('0', []))} از ۳)")
     lim = house_limit(p)
     if lim is not None and p.get("houses", 0) >= lim:
-        return (f"🏠 ظرفیت خانه‌ها پر شد ({p.get('houses', 0)} از {lim}).\n"
-                "شهر بعدی رو بساز تا جای بیشتر باز شه؛ بعد از همهٔ شهرها بی‌نهایت می‌شه.")
+        return (f"⚠️ ظرفیت خانه‌ها پر شد ({p.get('houses', 0)} از {lim}) — اول شهر بعدی رو بساز!")
     return ""
 
 
@@ -1514,7 +1512,7 @@ def house_text(p):
         "هر خانه ۴ نفر مردم اضافه می‌کند؛ همه غیرنظامی‌اند و درجه‌شون شانسیه.",
         "درجهٔ هر نفر (ساده / کمیاب / افسانه‌ای) هم شانسی است و به خوبی و امنیت کشور بستگی دارد.",
         f"💰 موجودی: {fmt(p['coins'])} سکه",
-    ])
+    ] + (["", "⚠️ " + house_block_reason(p)] if house_block_reason(p) else []))
 
 
 def elite_text(p):
