@@ -241,7 +241,9 @@ def new_player(name="کشور من"):
         "barracks": False, "airport": False, "units": {}, "planes": {},
         "holds": [], "lost": [], "last_attack": 0,
         "pop": 0, "satisfaction": 0, "welfare": 0, "health": 0,
-        "tax": 0, "spent": 0, "last": time.time(), "v": 14,
+        "tax": 0, "spent": 0, "last": time.time(), "v": 20,
+        "ally": None, "people": {}, "ally_marriage": None, "royal_cities": [],
+        "last_baby": 0,
     }
 
 def peek_player(uid):
@@ -283,7 +285,12 @@ def get_player(uid):
     p.setdefault("satisfaction", 0)
     p.setdefault("welfare", 0)
     p.setdefault("health", 0)
-    p.setdefault("v", 14)
+    p.setdefault("v", 20)
+    p.setdefault("ally", None)
+    p.setdefault("people", {})
+    p.setdefault("ally_marriage", None)
+    p.setdefault("royal_cities", [])
+    p.setdefault("last_baby", 0)
     return p
 
 def cdata(p):
@@ -380,14 +387,15 @@ def sources_income(p):
 def army_power(p):
     u = sum((p.get("units") or {}).values()) * UNIT_POWER
     pl = sum((p.get("planes") or {}).values()) * PLANE_POWER
-    return u + pl + (5000 if p.get("barracks") else 0) + (10000 if p.get("airport") else 0)
+    base = u + pl + (5000 if p.get("barracks") else 0) + (10000 if p.get("airport") else 0)
+    return int(base * (1 + royal_pct(p) + marriage_pct(p)))
 
 def city_income(p):
     if not p["country"]:
         return 0
     base = (sum(cities(p)[i][2] for i in p.get("built", [])) + villages_income(p)
             + sources_income(p) + holds_income(p))
-    return int(base * (1 + p["tax"] / 200))
+    return int(base * (1 + p["tax"] / 200) * (1 + royal_pct(p) + marriage_pct(p)))
 
 def accrue(p):
     now = time.time()
@@ -422,6 +430,7 @@ def panel_text(p):
         f"درآمد ساعتی: {fmt(city_income(p))} سکه",
         f"💰 موجودی: {fmt(p['coins'])} سکه",
         f"⚔️ قدرت ارتش: {army_power(p):,}",
+        f"👑 پاداش پادشاه/اعظم: +{int(royal_pct(p)*100)}%" + (f" | 💍 +{p.get('ally_marriage',{}).get('pct',0)}%" if p.get('ally_marriage') else ""),
     ])
 
 def city_villages_text(p, ci):
@@ -809,3 +818,269 @@ def buy_all(p):
             changed = True
             continue
     return got, spent
+
+
+# ================= مردم سرزمین، پادشاه، ازدواج =================
+import random as _random
+
+MALE_NAMES = ["آرش", "بهرام", "کیان", "سام", "رستم", "داریوش", "آرمان", "پویا",
+              "سورنا", "کاوه", "فریدون", "بابک", "امیر", "رضا", "محمد", "آریا",
+              "هومن", "سهیل", "نوید", "کوروش", "ایلیا", "بردیا", "شایان", "مانی"]
+FEMALE_NAMES = ["آتوسا", "روشنک", "نازنین", "مهسا", "سارا", "الناز", "پریسا", "شیوا",
+                "نیلوفر", "ترانه", "یاسمین", "آیدا", "تارا", "رها", "مهتاب", "سوگند",
+                "آرمیتا", "هستی", "غزل", "نگار", "ستایش", "کیمیا", "آنیتا", "دریا"]
+JOBS = ["کشاورز", "سرباز", "آهنگر", "تاجر", "کاهن", "شکارچی", "صنعتگر",
+        "فرمانده", "دیده‌بان", "معمار", "مغز متفکر", "پزشک"]
+GRADE_BONUS = {"ساده": 0.15, "کمیاب": 0.20, "افسانهای": 0.35}
+GRADE_ICON = {"ساده": "⚪", "کمیاب": "🔵", "افسانهای": "🟣"}
+GRADE_RANGE = {"ساده": (40, 120), "کمیاب": (150, 320), "افسانهای": (400, 900)}
+MARRIAGE_PCT = {("افسانهای", "افسانهای"): 25, ("افسانهای", "کمیاب"): 18,
+                ("افسانهای", "ساده"): 12, ("کمیاب", "کمیاب"): 10,
+                ("کمیاب", "ساده"): 8, ("ساده", "ساده"): 5}
+
+
+def grade_for_city(p, ci):
+    """بر اساس خوبی کشور و امنیت شهر: شهر ضعیف‌تر → مردم ساده‌تر."""
+    q = ci + (1 if p.get("barracks") else 0) + (1 if p.get("airport") else 0) \
+        + int(p.get("satisfaction", 0) // 40) + int(len(p.get("built", [])) // 3)
+    r = _random.random()
+    if q >= 6 and r < 0.40:
+        return "افسانهای"
+    if q >= 4 and r < 0.55:
+        return "کمیاب"
+    if q >= 2 and r < 0.30:
+        return "کمیاب"
+    return "ساده"
+
+
+def gen_people(p, force=False):
+    pe = p.setdefault("people", {})
+    pool = pe.get("pool")
+    if pool and not force:
+        return pool
+    pool = []
+    for ci in p.get("built", []):
+        for _ in range(2):
+            g = _random.choice(["m", "f"])
+            nm = _random.choice(MALE_NAMES if g == "m" else FEMALE_NAMES)
+            gr = grade_for_city(p, ci)
+            lo, hi = GRADE_RANGE[gr]
+            pool.append({"n": nm, "g": g, "job": _random.choice(JOBS), "grade": gr,
+                         "pow": _random.randint(lo, hi), "city": ci, "role": None})
+    pe["pool"] = pool
+    return pool
+
+
+def royal_pct(p):
+    pe = p.get("people") or {}
+    best = 0.0
+    for role in ("king", "queen", "great"):
+        per = pe.get(role)
+        if per:
+            b = GRADE_BONUS.get(per["grade"], 0)
+            if role == "great":
+                b -= 0.05
+            best = max(best, b)
+    return best
+
+
+def marriage_pct(p):
+    m = p.get("ally_marriage") or {}
+    return m.get("pct", 0) / 100.0
+
+
+def people_text(p):
+    pool = gen_people(p)
+    if not p.get("built"):
+        return "👥 مردم سرزمین\n\nاول باید یک شهر بسازی تا مردم سرزمین پیدا شن."
+    pe = p.get("people") or {}
+    lines = ["👥 مردم سرزمین", ""]
+    for role, icon in (("king", "👑"), ("queen", "👸"), ("great", "⭐")):
+        per = pe.get(role)
+        if per:
+            lines.append(f"{icon} { 'پادشاه' if role=='king' else ('ملکه' if role=='queen' else 'اعظم') }: "
+                         f"{per['n']} — {per['grade']} — قدرت {per['pow']}")
+    if not any(pe.get(r) for r in ("king", "queen", "great")):
+        lines.append("هنوز کسی رو انتخاب نکردی.")
+    pct = int(royal_pct(p) * 100)
+    lines += ["", f"📈 پاداش فعلی (درآمد و تجهیزات): +{pct}%", "",
+              "روی هر اسم بزن تا مشخصات و کارش رو ببینی و انتخاب کنی:"]
+    return "\n".join(lines)
+
+
+def people_kb(p):
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    pool = gen_people(p)
+    rows, row = [], []
+    for i, per in enumerate(pool):
+        row.append(InlineKeyboardButton(
+            f"{GRADE_ICON[per['grade']]} {per['n']}", callback_data=f"ppl:v:{i}"))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    pe = p.get("people") or {}
+    if pe.get("king") and pe.get("queen"):
+        rows.append([InlineKeyboardButton("👶 بچه‌دار شدن", callback_data="ppl:baby")])
+    rows.append([InlineKeyboardButton("🔄 مردم جدید", callback_data="ppl:new"),
+                 InlineKeyboardButton("بازگشت", callback_data="back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def person_text(p, per):
+    gname = "مرد" if per["g"] == "m" else "زن"
+    cname = cities(p)[per["city"]][0] if per["city"] < len(cities(p)) else "—"
+    return "\n".join([
+        f"👤 {per['n']}",
+        f"جنسیت: {gname}",
+        f"کار: {per['job']}",
+        f"درجه: {GRADE_ICON[per['grade']]} {per['grade']}",
+        f"قدرت: {per['pow']}",
+        f"شهر: {cname}",
+    ])
+
+
+def person_kb(per, i):
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    rows = []
+    if per["g"] == "m":
+        rows.append([InlineKeyboardButton("👑 انتخاب به عنوان پادشاه", callback_data=f"ppl:set:{i}:king")])
+    else:
+        rows.append([InlineKeyboardButton("👸 انتخاب به عنوان ملکه", callback_data=f"ppl:set:{i}:queen")])
+    rows.append([InlineKeyboardButton("⭐ انتخاب به عنوان اعظم", callback_data=f"ppl:set:{i}:great")])
+    rows.append([InlineKeyboardButton("⬅️ برگشت", callback_data="people")])
+    return InlineKeyboardMarkup(rows)
+
+
+def set_role(p, i, role):
+    pool = gen_people(p)
+    pe = p.setdefault("people", {})
+    if i < 0 or i >= len(pool):
+        return "این نفر پیدا نشد."
+    per = dict(pool[i])
+    per["role"] = role
+    # حذف نقش قبلی همین فرد
+    for r in ("king", "queen", "great"):
+        cur = pe.get(r)
+        if cur and cur.get("n") == per["n"] and cur.get("pow") == per["pow"]:
+            pe[r] = None
+    if role == "queen" and per["g"] != "f":
+        return "ملکه باید زن باشد."
+    pe[role] = per
+    title = {"king": "پادشاه 👑", "queen": "ملکه 👸", "great": "اعظم ⭐"}[role]
+    b = int((GRADE_BONUS[per["grade"]] - (0.05 if role == "great" else 0)) * 100)
+    return f"{per['n']} به عنوان {title} انتخاب شد — پاداش +{b}%"
+
+
+def new_baby(p):
+    pe = p.get("people") or {}
+    if not pe.get("king") or not pe.get("queen"):
+        return "برای بچه‌دار شدن باید هم پادشاه و هم ملکه داشته باشی."
+    now = time.time()
+    if now - p.get("last_baby", 0) < 3600:
+        return "یک ساعت صبر کن تا بچه بعدی به دنیا بیاد."
+    k, q = pe["king"], pe["queen"]
+    grades = sorted([k["grade"], q["grade"]], key=lambda g: ["ساده", "کمیاب", "افسانهای"].index(g))
+    g = _random.choice(grades)
+    gender = _random.choice(["m", "f"])
+    nm = _random.choice(MALE_NAMES if gender == "m" else FEMALE_NAMES)
+    lo, hi = GRADE_RANGE[g]
+    child = {"n": nm, "g": gender, "grade": g, "pow": _random.randint(lo, hi),
+             "job": "شاهزاده" if gender == "m" else "شاهزاده خانم", "city": 0, "married": False}
+    pe.setdefault("children", []).append(child)
+    p["last_baby"] = now
+    p["v"] = p.get("v", 20) + 1
+    return f"👶 فرزند جدید متولد شد: {nm} — {g} — قدرت {child['pow']}"
+
+
+def ally_marriage(p, a):
+    """ازدواج فرزندان دو کشور هم‌پیمان."""
+    pe, ape = p.get("people") or {}, a.get("people") or {}
+    c1 = next((c for c in pe.get("children", []) if not c.get("married")), None)
+    c2 = next((c for c in ape.get("children", []) if not c.get("married")), None)
+    if not c1 or not c2:
+        return None, "هر دو کشور باید فرزند مجرد داشته باشن."
+    key = tuple(sorted([c1["grade"], c2["grade"]], key=lambda g: ["ساده", "کمیاب", "افسانهای"].index(g)))
+    pct = MARRIAGE_PCT.get(key, 5)
+    c1["married"] = True
+    c2["married"] = True
+    city_name = f"پادشاهی {c1['n']} و {c2['n']}"
+    for pl, other in ((p, a), (a, p)):
+        pl["ally_marriage"] = {"other": other.get("owner") or "—", "pct": pct, "city": city_name}
+        pl.setdefault("royal_cities", [])
+        if not any(x.get("city") == city_name for x in pl["royal_cities"]):
+            pl["royal_cities"].append({"city": city_name, "pct": pct})
+    return pct, city_name
+
+
+# ================= نقشه =================
+def map_data(p):
+    """داده نقشه ساده: هر چیزی که ساخته/گرفته."""
+    out = {"cities": [], "villages": [], "holds": [], "royal": list(p.get("royal_cities", []))}
+    if not p.get("country"):
+        return out
+    for ci in p.get("built", []):
+        out["cities"].append({"ci": ci, "name": cities(p)[ci][0], "area": CITY_AREA[ci]})
+    for k, vs in (p.get("villages") or {}).items():
+        for vi in vs:
+            ci = int(k)
+            if ci < len(cities(p)):
+                out["villages"].append({"ci": ci, "vi": vi, "name": village_names(p, ci)[vi]})
+    for h in p.get("holds", []):
+        out["holds"].append({"name": parcel_name(h["country"], h["ci"], h.get("vi", -1)),
+                             "from": h.get("from")})
+    return out
+
+
+# ================= همکاری =================
+def do_coop_attack(a_uid, ally_uid, target_uid):
+    """حمله مشترک دو هم‌پیمان: آسیب دوبرابر، غنیمت مساوی."""
+    a = get_player(a_uid)
+    b = get_player(ally_uid)
+    t = get_player(target_uid)
+    if not all(x.get("country") for x in (a, b, t)):
+        return "هر سه طرف باید کشورشون رو انتخاب کرده باشن."
+    if str(t.get("ally") or "") == str(ally_uid) or str(t.get("ally") or "") == str(a_uid):
+        return "نمی‌تونی به هم‌پیمانت حمله کنی."
+    accrue(a); accrue(b); accrue(t)
+    ap = (army_power(a) + army_power(b)) * 2
+    dp = army_power(t)
+    an = a.get("owner") or "بدون نام"
+    bn = b.get("owner") or "بدون نام"
+    tn = t.get("owner") or "بدون نام"
+    a["last_attack"] = time.time()
+    b["last_attack"] = time.time()
+    lines = [f"🤝 حمله مشترک {an} و {bn} به {tn}",
+             f"قدرت مشترک (۲ برابر): {ap:,} | قدرت مدافع: {dp:,}", ""]
+    if ap <= dp:
+        for x, nm in ((a, an), (b, bn)):
+            cut = int(x["coins"] * 0.05)
+            x["coins"] -= cut
+            t["coins"] += cut
+            lines.append(f"💸 {nm} {fmt(cut)} سکه از دست داد")
+        lines += ["", f"🛡 {tn} دفاع کرد و حمله شکست خورد."]
+        save_data()
+        return "\n".join(lines)
+    # غنیمت
+    loot = int(t["coins"] * 0.2)
+    t["coins"] -= loot
+    share = loot // 2
+    a["coins"] += share
+    b["coins"] += share
+    lines.append(f"💰 غنیمت: {fmt(loot)} سکه — سهم هر کدام {fmt(share)}")
+    parcels = seize(t, target_uid, a_uid)
+    if parcels:
+        for i, pr in enumerate(parcels):
+            owner_p = a if i % 2 == 0 else b
+            owner_p["holds"].append(pr)
+        lines.append("🚩 اشغال شد: " + "، ".join(
+            parcel_name(pr["country"], pr["ci"], pr.get("vi", -1)) for pr in parcels))
+    for k in list(t["units"]):
+        cnt = t["units"][k]
+        if cnt > 0:
+            t["units"][k] = max(0, cnt - max(1, cnt // 4))
+    lines.append("")
+    lines.append(f"🏆 {an} و {bn} پیروز شدند!")
+    save_data()
+    return "\n".join(lines)

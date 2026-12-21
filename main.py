@@ -24,7 +24,7 @@ GIFTS_FILE = "giftcodes.json"
 TOKEN_FILE = os.path.expanduser("~/.bot_token")
 MINIAPP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "miniapp_url.txt")
 
-VERSION = "19"
+VERSION = "20"
 OWNER_ID = 8797582237
 START_MONEY = 5_000_000
 TAX_OPTIONS = [0, 5, 10, 15, 20, 25, 30]
@@ -140,6 +140,8 @@ def main_kb(private=False, is_owner=False):
          InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="refresh")],
         [InlineKeyboardButton("🌍 سرزمین و جنگ", callback_data="war"),
          InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
+        [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
+         InlineKeyboardButton("🤝 اتحاد", callback_data="ally")],
         [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
          InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
         [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
@@ -165,6 +167,8 @@ def _old_main_kb():
          InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="refresh")],
         [InlineKeyboardButton("🌍 سرزمین و جنگ", callback_data="war"),
          InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
+        [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
+         InlineKeyboardButton("🤝 اتحاد", callback_data="ally")],
         [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
          InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
         [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
@@ -590,6 +594,120 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         save_data()
         return
 
+    if d == "people":
+        if not p["country"]:
+            return
+        await show(q, people_text(p), people_kb(p))
+        save_data()
+        return
+
+    if d.startswith("ppl:"):
+        parts = d.split(":")
+        if parts[1] == "v":
+            i = int(parts[2])
+            per = _person_by_index(p, i)
+            if per:
+                await show(q, person_text(p, per), person_kb(per, i))
+        elif parts[1] == "set":
+            i, role = int(parts[2]), parts[3]
+            m = set_role(p, i, role)
+            await q.answer(m, show_alert=True)
+            await show(q, people_text(p), people_kb(p))
+        elif parts[1] == "baby":
+            m = new_baby(p)
+            await q.answer(m, show_alert=True)
+            await show(q, people_text(p), people_kb(p))
+        elif parts[1] == "new":
+            gen_people(p, force=True)
+            await show(q, people_text(p), people_kb(p))
+        save_data()
+        return
+
+    if d == "ally":
+        await show(q, ally_text(p), ally_kb(p))
+        save_data()
+        return
+
+    if d.startswith("ally:"):
+        parts = d.split(":")
+        if parts[1] == "break":
+            aid = p.get("ally")
+            p["ally"] = None
+            p["ally_marriage"] = None
+            if aid:
+                al = peek_player(aid)
+                if al:
+                    al["ally"] = None
+                    al["ally_marriage"] = None
+            save_data()
+            await q.answer("اتحاد لغو شد")
+            await show(q, ally_text(p), ally_kb(p))
+        elif parts[1] == "ok":
+            from_uid = parts[2]
+            if p.get("ally"):
+                await q.answer("تو از قبل هم‌پیمان داری", show_alert=True)
+                return
+            src = peek_player(from_uid)
+            if not src or src.get("ally"):
+                await q.answer("این درخواست دیگه معتبر نیست", show_alert=True)
+                return
+            p["ally"] = from_uid
+            src["ally"] = str(uid)
+            save_data()
+            await q.answer("✅ اتحاد برقرار شد", show_alert=True)
+            await show(q, ally_text(p), ally_kb(p))
+            try:
+                await context.bot.send_message(
+                    chat_id=int(from_uid),
+                    text=f"✅ {p.get('owner') or 'هم‌پیمانت'} اتحاد رو قبول کرد!")
+            except Exception:
+                pass
+        elif parts[1] == "no":
+            await q.edit_message_text("❌ درخواست اتحاد رد شد")
+        elif parts[1] == "marry":
+            aid = p.get("ally")
+            al = peek_player(aid) if aid else None
+            if not al:
+                await q.answer("هم‌پیمان نداری", show_alert=True)
+                return
+            pct, name = ally_marriage(p, al)
+            save_data()
+            if pct is None:
+                await q.answer(name, show_alert=True)
+                return
+            txt = (f"🎉 مبارک باشه!\n\n💍 فرزندان دو کشور ازدواج کردن\n"
+                   f"🏙 {name} ساخته شد\n📈 +{pct}% کمک از کشور هم‌پیمان")
+            await show(q, txt, InlineKeyboardMarkup(
+                [[InlineKeyboardButton("🏙 دیدن پادشاهی جدید", callback_data="ally")],
+                 [InlineKeyboardButton("بازگشت", callback_data="back")]]))
+            try:
+                await context.bot.send_message(
+                    chat_id=int(aid),
+                    text=f"🎉 مبارک باشه!\n\n💍 فرزند تو با فرزند {p.get('owner') or 'هم‌پیمانت'} ازدواج کرد\n"
+                         f"🏙 {name} ساخته شد\n📈 +{pct}% کمک از کشور هم‌پیمان")
+            except Exception:
+                pass
+        elif parts[1] == "coop":
+            await q.answer("روی پیام هدف ریپلای کن و بنویس «همکاری»", show_alert=True)
+        return
+
+    if d.startswith("coop:"):
+        parts = d.split(":")
+        if parts[1] == "ok":
+            a_uid, target = parts[2], parts[3]
+            if str(uid) != str(p.get("ally")):
+                pass
+            txt = do_coop_attack(a_uid, uid, target)
+            save_data()
+            await q.edit_message_text(txt)
+            try:
+                await context.bot.send_message(chat_id=int(a_uid), text=txt)
+            except Exception:
+                pass
+        elif parts[1] == "no":
+            await q.edit_message_text("❌ همکاری رد شد")
+        return
+
     if d == "adminpanel":
         if uid == OWNER_ID:
             await admin_list(q, 0)
@@ -793,6 +911,127 @@ async def admin_unban(q, uid):
     await admin_view(q, uid)
 
 
+
+def _person_by_index(p, i):
+    pool = gen_people(p)
+    if 0 <= i < len(pool):
+        return pool[i]
+    return None
+
+
+def ally_text(p):
+    aid = p.get("ally")
+    lines = ["🤝 اتحاد", ""]
+    if not aid:
+        lines += ["تو هم‌پیمان نداری.",
+                  "برای اتحاد: روی پیام کسی که می‌خوای باهاش اتحاد کنی ریپلای کن و بنویس «اتحاد»"]
+        return "\n".join(lines)
+    al = peek_player(aid)
+    if not al or not al.get("country"):
+        p["ally"] = None
+        return "هم‌پیمانت دیگه بازی نمی‌کنه. اتحاد لغو شد."
+    fl = WORLD.get(al.get("country"), {}).get("f", "")
+    lines += [f"هم‌پیمان تو: {al.get('owner') or 'بدون نام'} — {fl} {al.get('country')}",
+              f"💰 سکه: {fmt(al.get('coins', 0))}",
+              f"📈 درآمد: {fmt(city_income(al))} در ساعت",
+              f"⚔️ قدرت ارتش: {army_power(al):,}",
+              f"🏙 شهرها: {len(al.get('built', []))}",
+              f"🌍 مساحت: {country_area(al):,} کیلومتر", ""]
+    m = p.get("ally_marriage")
+    if m:
+        lines.append(f"💍 پادشاهی جدید: {m.get('city')} (+{m.get('pct')}%)")
+        lines.append("")
+    lines.append("🤝 «همکاری»: با ریپلای روی پیام هدف و نوشتن «همکاری»، حملهٔ مشترک با آسیب ۲ برابر و غنیمت مساوی")
+    return "\n".join(lines)
+
+
+def ally_kb(p):
+    rows = []
+    if p.get("ally"):
+        rows.append([InlineKeyboardButton("🤝 همکاری برای حمله", callback_data="ally:coop")])
+        rows.append([InlineKeyboardButton("💍 ازدواج فرزندان", callback_data="ally:marry")])
+        rows.append([InlineKeyboardButton("❌ لغو اتحاد", callback_data="ally:break")])
+    rows.append([InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="ally"),
+                 InlineKeyboardButton("بازگشت", callback_data="back")])
+    return InlineKeyboardMarkup(rows)
+
+
+async def ally_reply_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """ریپلای با «اتحاد» → درخواست اتحاد"""
+    uid = update.effective_user.id
+    msg = update.message
+    if not msg.reply_to_message or not msg.reply_to_message.from_user:
+        await msg.reply_text("روی پیام کسی که می‌خوای باهاش اتحاد کنی ریپلای کن و بنویس «اتحاد»")
+        return
+    target = msg.reply_to_message.from_user
+    if target.id == uid:
+        await msg.reply_text("به خودت نمی‌تونی درخواست اتحاد بدی 🙂")
+        return
+    reload()
+    p = get_player(uid)
+    if not p["country"]:
+        await msg.reply_text("اول کشورت رو انتخاب کن.")
+        return
+    t = peek_player(target.id)
+    if not t or not t.get("country"):
+        await msg.reply_text("این نفر هنوز بازی رو شروع نکرده.")
+        return
+    if p.get("ally"):
+        await msg.reply_text("تو از قبل هم‌پیمان داری. اول اتحاد فعلی رو لغو کن.")
+        return
+    nm = update.effective_user.first_name or "یک کشور"
+    kb = InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ قبول اتحاد", callback_data=f"ally:ok:{uid}"),
+        InlineKeyboardButton("❌ رد", callback_data=f"ally:no:{uid}")]])
+    try:
+        await context.bot.send_message(
+            chat_id=target.id,
+            text=f"🤝 {nm} ({p['country']}) به تو درخواست اتحاد داد:",
+            reply_markup=kb)
+        await msg.reply_text("درخواست اتحاد فرستاده شد ✅")
+    except Exception:
+        await msg.reply_text("نتونستم بهش پیام بدم — اول باید ربات رو استارت کرده باشه.")
+
+
+async def coop_reply_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """ریپلای با «همکاری» → درخواست حمله مشترک به هدف برای هم‌پیمان"""
+    uid = update.effective_user.id
+    msg = update.message
+    if not msg.reply_to_message or not msg.reply_to_message.from_user:
+        await msg.reply_text("روی پیام کسی که می‌خوای بهش حمله کنی ریپلای کن و بنویس «همکاری»")
+        return
+    target = msg.reply_to_message.from_user
+    if target.id == uid:
+        await msg.reply_text("به خودت که حمله نمی‌کنی 🙂")
+        return
+    reload()
+    p = get_player(uid)
+    aid = p.get("ally")
+    if not aid:
+        await msg.reply_text("اول باید هم‌پیمان داشته باشی (بخش اتحاد).")
+        return
+    t = peek_player(target.id)
+    if not t or not t.get("country"):
+        await msg.reply_text("این نفر هنوز بازی رو شروع نکرده.")
+        return
+    if str(target.id) == str(aid):
+        await msg.reply_text("به هم‌پیمانت حمله نمی‌کنی.")
+        return
+    nm = update.effective_user.first_name or "هم‌پیمان تو"
+    kb = InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ قبول همکاری", callback_data=f"coop:ok:{uid}:{target.id}"),
+        InlineKeyboardButton("❌ رد", callback_data=f"coop:no")]])
+    try:
+        await context.bot.send_message(
+            chat_id=int(aid),
+            text=f"🤝 {nm} پیشنهاد حملهٔ مشترک به {t.get('owner') or 'بدون نام'} ({t['country']}) داد\n"
+                 "با قبول، آسیب ۲ برابر می‌شه و غنیمت مساوی تقسیم می‌شه.",
+            reply_markup=kb)
+        await msg.reply_text("درخواست همکاری برای هم‌پیمانت فرستاده شد ✅")
+    except Exception:
+        await msg.reply_text("نتونستم به هم‌پیمانت پیام بدم.")
+
+
 async def pay_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """انتقال سکه با ریپلای: /pay 500000  یا  «انتقال 500000»"""
     uid = update.effective_user.id
@@ -992,6 +1231,10 @@ def main():
     app.add_handler(CommandHandler("pay", pay_cmd))
     app.add_handler(MessageHandler(
         filters.TEXT & filters.Regex(r"^\s*انتقال\s+.+$") & filters.REPLY, pay_cmd))
+    app.add_handler(MessageHandler(
+        filters.TEXT & filters.Regex(r"^\s*اتحاد\s*$") & filters.REPLY, ally_reply_cmd))
+    app.add_handler(MessageHandler(
+        filters.TEXT & filters.Regex(r"^\s*همکاری\s*$") & filters.REPLY, coop_reply_cmd))
     app.add_handler(MessageHandler(filters.Document.ALL, restore_doc))
     app.add_handler(MessageHandler(
         filters.TEXT & filters.Regex(r"^\s*(پنل بازی|پنل|بازی|پایتخت|کشورم)\s*$"), panel_cmd))

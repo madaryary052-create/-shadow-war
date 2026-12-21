@@ -28,6 +28,16 @@
  pre{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.7;margin:0}
  .listitem{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #231b3b;font-size:14px}
  .listitem:last-child{border-bottom:none}
+ .mapwrap{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .parcel{background:linear-gradient(150deg,#2a2050,#1a1430);border:1px solid #3b2f66;border-radius:12px;padding:10px;min-height:76px;position:relative}
+ .parcel.big{min-height:110px;background:linear-gradient(150deg,#3a2a66,#211a3a)}
+ .parcel .t{font-size:14px;font-weight:700}
+ .parcel .a{font-size:11px;color:var(--muted);margin-top:4px}
+ .vrow{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+ .vdot{width:14px;height:14px;border-radius:4px;background:#6d5bb8;display:inline-block}
+ .royal{background:linear-gradient(150deg,#ffe08a,#c99b2e);color:#1a132b;font-weight:700}
+ .glow{animation:glow 1.2s ease-in-out infinite alternate;background:linear-gradient(90deg,#ffd66e,#ff8ad8,#ffd66e);color:#1a132b;font-weight:800;border-radius:16px;padding:14px;text-align:center;font-size:16px;box-shadow:0 0 24px #ffd66e;margin-bottom:10px}
+ @keyframes glow{from{box-shadow:0 0 10px #ffd66e}to{box-shadow:0 0 34px #ff8ad8}}
 </style>
 </head>
 <body>
@@ -67,6 +77,28 @@ async function act(payload){
 
 function el(html){ const d=document.createElement('div'); d.innerHTML=html.trim(); return d.firstChild; }
 
+function mapHtml(m, title){
+  if (!m) return '';
+  const cs = (m.cities || []);
+  const vs = (m.villages || []);
+  const hs = (m.holds || []);
+  const rs = (m.royal || []);
+  if (!cs.length && !hs.length && !rs.length) return `<div class="card muted">هنوز چیزی نساختی</div>`;
+  let h = `<div class="card"><h3>🗺 ${title}</h3><div class="mapwrap">`;
+  cs.forEach(c=>{
+    const vn = vs.filter(v=>v.ci===c.ci).length;
+    h += `<div class="parcel ${c.area>=12000?'big':''}">
+      <div class="t">🏙 ${c.name}</div>
+      <div class="a">${c.area.toLocaleString('fa-IR')} کیلومتر</div>
+      ${vn?`<div class="vrow">${Array(vn).fill('<span class="vdot"></span>').join('')}</div>`:''}
+    </div>`;
+  });
+  rs.forEach(r=>{ h += `<div class="parcel royal"><div class="t">👑 ${r.city}</div><div class="a">+${r.pct}% کمک</div></div>`; });
+  hs.forEach(x=>{ h += `<div class="parcel"><div class="t">🚩 ${x.name}</div><div class="a">اشغال‌شده</div></div>`; });
+  h += '</div></div>';
+  return h;
+}
+
 function render(){
   const a = document.getElementById('app');
   if (!STATE) return;
@@ -93,7 +125,7 @@ function render(){
   <div class="tabs" id="tabs"></div>
   <div id="tab"></div>`;
 
-  const tabs = [["cities","🏙 شهرها"],["villages","🏘 روستاها"],["sources","🏭 کارگاه‌ها"],
+  const tabs = [["map","🗺 نقشه"],["ally","🤝 اتحاد"],["people","👥 مردم"],["cities","🏙 شهرها"],["villages","🏘 روستاها"],["sources","🏭 کارگاه‌ها"],
                 ["army","⚔️ ارتش"],["war","🌍 سرزمین"],["top","🏆 برترین‌ها"],["toparmy","🏆 ارتش‌ها"],["other","⚙️"]];
   const tb = document.getElementById('tabs');
   tabs.forEach(([k,label])=>{
@@ -103,7 +135,49 @@ function render(){
   });
   const t = document.getElementById('tab');
 
-  if (TAB === 'cities') {
+  if (TAB === 'map') {
+    t.innerHTML = mapHtml(s.map, '👑 ' + s.country + ' ' + s.flag) +
+      (s.ally ? '<div class="card"><h3>🤝 سرزمین هم‌پیمان: ' + s.ally.owner + ' ' + s.ally.flag + '</h3></div>' +
+        mapHtml(s.ally.map, s.ally.country) : '<div class="card muted">نقشهٔ هم‌پیمان بعد از اتحاد اینجا نشان داده می‌شود</div>');
+  }
+  else if (TAB === 'ally') {
+    let h = '';
+    if (s.royalCities && s.royalCities.length && !localStorage.getItem('celebrated_' + s.royalCities.length)) {
+      h += '<div class="glow">🎉 مبارک باشه! پادشاهی جدید ساخته شد</div>';
+      localStorage.setItem('celebrated_' + s.royalCities.length, '1');
+    }
+    if (!s.ally) h += '<div class="card"><h3>🤝 اتحاد</h3><div class="muted">هنوز هم‌پیمان نداری. در ربات: روی پیام طرف ریپلای کن و بنویس «اتحاد»</div></div>';
+    else {
+      const a = s.ally;
+      h += `<div class="card"><h3>${a.flag} ${a.country} — ${a.owner}</h3>
+        <div class="row"><span class="muted">💰 سکه</span><span>${a.coinsF}</span></div>
+        <div class="row"><span class="muted">📈 درآمد</span><span>${a.incomeF}</span></div>
+        <div class="row"><span class="muted">⚔️ قدرت</span><span>${a.power.toLocaleString()}</span></div>
+        <div class="row"><span class="muted">🌍 مساحت</span><span>${a.area.toLocaleString('fa-IR')}</span></div></div>`;
+      h += '<div class="card"><h3>🗺 سرزمین هم‌پیمان</h3></div>' + mapHtml(a.map, a.country);
+      if (s.marriage) h += `<div class="card"><h3>💍 پادشاهی جدید</h3><div>${s.marriage.city}</div><div class="muted">+${s.marriage.pct}% کمک</div></div>`;
+      else h += '<div class="card"><button class="btn gold" id="marry">💍 ازدواج فرزندان</button></div>';
+    }
+    t.innerHTML = h;
+    const mb = document.getElementById('marry');
+    if (mb) mb.onclick = ()=>act({action:'ally_marry'});
+  }
+  else if (TAB === 'people') {
+    const P = s.people;
+    let h = `<div class="card"><h3>👥 مردم سرزمین</h3><div class="muted">پاداش فعلی: +${P.pct}% درآمد و تجهیزات</div>`;
+    const role = (ic, lbl, x) => x ? `<div class="listitem"><span>${ic} ${lbl}: ${x.n} — ${x.grade}</span><span>قدرت ${x.pow}</span></div>` : '';
+    h += role('👑','پادشاه',P.king) + role('👸','ملکه',P.queen) + role('⭐','اعظم',P.great);
+    if (!P.king && !P.queen && !P.great) h += '<div class="muted" style="margin-top:6px">هنوز کسی رو انتخاب نکردی — در ربات بخش «مردم سرزمین»</div>';
+    h += '</div>';
+    if (P.children && P.children.length) {
+      h += '<div class="card"><h3>👶 فرزندان</h3>' + P.children.map(c=>`<div class="listitem"><span>${c.g==='m'?'👦':'👧'} ${c.n} — ${c.grade}</span><span>${c.married?'💍':'—'}</span></div>`).join('') + '</div>';
+    }
+    if (s.royalCities && s.royalCities.length) {
+      h += '<div class="card"><h3>🏙 پادشاهی‌های جدید</h3>' + s.royalCities.map(r=>`<div class="listitem"><span>👑 ${r.city}</span><span>+${r.pct}%</span></div>`).join('') + '</div>';
+    }
+    t.innerHTML = h;
+  }
+  else if (TAB === 'cities') {
     s.cities.forEach(c=>{
       const built = c.built;
       const d = el(`<div class="card"><h3>${built?'✅':'🏙'} ${c.name}</h3>

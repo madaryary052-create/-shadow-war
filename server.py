@@ -62,6 +62,26 @@ def state(uid):
                  "unitCostF": G.fmt(G.UNIT_COST), "planeCostF": G.fmt(G.PLANE_COST),
                  "barracksCostF": G.fmt(G.BARRACKS_COST),
                  "airportCostF": G.fmt(G.AIRPORT_COST)},
+        "map": G.map_data(p),
+        "ally": (lambda al: {
+            "owner": al.get("owner") or "بدون نام",
+            "country": al.get("country") or "",
+            "flag": WORLD.get(al.get("country") or "", {}).get("f", ""),
+            "incomeF": G.fmt(G.city_income(al)),
+            "power": G.army_power(al),
+            "area": G.country_area(al),
+            "coinsF": G.fmt(al.get("coins", 0)),
+            "map": G.map_data(al),
+        } if al and al.get("country") else None)(G.peek_player(p.get("ally")) if p.get("ally") else None),
+        "people": {
+            "king": (p.get("people") or {}).get("king"),
+            "queen": (p.get("people") or {}).get("queen"),
+            "great": (p.get("people") or {}).get("great"),
+            "pct": int(G.royal_pct(p) * 100),
+            "children": (p.get("people") or {}).get("children", []),
+        },
+        "royalCities": p.get("royal_cities", []),
+        "marriage": p.get("ally_marriage"),
         "top": G.leaderboard_text().split("\n"),
         "armyTop": G.army_top_text().split("\n"),
         "war": G.war_text(p).split("\n"),
@@ -219,6 +239,26 @@ def act(uid, data):
         if nm:
             p["owner"] = nm
             msg = f"اسمت شد {nm}"
+
+    elif a == "ally_break":
+        aid = p.get("ally")
+        p["ally"] = None
+        p["ally_marriage"] = None
+        if aid:
+            al = G.peek_player(aid)
+            if al:
+                al["ally"] = None
+                al["ally_marriage"] = None
+        msg = "اتحاد لغو شد"
+
+    elif a == "ally_marry":
+        aid = p.get("ally")
+        al = G.peek_player(aid) if aid else None
+        if not al:
+            msg = "هم‌پیمان نداری"
+        else:
+            pct, name = G.ally_marriage(p, al)
+            msg = name if pct is None else f"🎉 مبارک باشه! {name} ساخته شد (+{pct}%)"
 
     elif a == "attack":
         target = data.get("target")
