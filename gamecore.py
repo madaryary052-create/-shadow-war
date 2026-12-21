@@ -1371,28 +1371,20 @@ def build_house(p):
     p["spent"] += HOUSE_COST
     p["houses"] = p.get("houses", 0) + 1
     p["pop"] = p.get("pop", 0) + 4
-    k = _random.randint(1, 3)
     cv = civs(p)
-    new_soldiers, elite_found = [], []
-    for i in range(4):
+    found = []
+    for _ in range(4):
         g = roll_grade(p)
-        if i < k:
-            t = _random.choices(range(4), weights=[5, 2, 3, 3])[0]
-            p.setdefault("army", []).append([t, g, 0])
-            new_soldiers.append(soldier_label([t, g, 0]))
-            if g > 0:
-                elite_found.append(f"{GRADE_LABELS[t][min(g, 2)]} {SOLDIER_TYPES[t]} (سرباز)")
-        else:
-            cv.append(g)
-            if g > 0:
-                tag = "🔵 کمیاب" if g == 1 else "🟣 افسانه‌ای"
-                elite_found.append(f"{tag} (غیرنظامی)")
+        cv.append(g)
+        if g == 1:
+            found.append("🔵 کمیاب")
+        elif g == 2:
+            found.append("🟣 افسانه‌ای")
     msg = (f"🏠 خانه ساخته شد! +۴ نفر به مردم اضافه شد\n"
-           f"🪖 از این ۴ نفر {k} نفر سرباز شدن: " + "، ".join(new_soldiers) +
-           f"\n🏘 غیرنظامی‌ها: {len(cv)}")
-    if elite_found:
-        msg = ("🎉 تبریک! تو یه مردم درجه‌دار گرفتی:\n• " + "\n• ".join(elite_found) +
-               "\n\n" + msg)
+           f"🏘 کل غیرنظامی‌ها: {len(cv)}\n"
+           "حالا از بخش «⚔️ ارتش ← ⭐ افراد درجه‌دار» می‌تونی درجه‌دارها رو نظامی کنی.")
+    if found:
+        msg = ("🎉 تبریک! تو یه مردم درجه‌دار گرفتی: " + "، ".join(found) + "\n\n" + msg)
     return msg
 
 
@@ -1483,7 +1475,7 @@ def house_text(p):
         f"🪖 سرباز: {len(p.get('army') or [])}",
         "",
         f"قیمت هر خانه: {fmt(HOUSE_COST)}",
-        "هر خانه ۴ نفر به مردم اضافه می‌کند؛ ۱ تا ۳ نفرشان با شانس سرباز می‌شوند.",
+        "هر خانه ۴ نفر مردم اضافه می‌کند؛ همه غیرنظامی‌اند و درجه‌شون شانسیه.",
         "درجهٔ هر نفر (ساده / کمیاب / افسانه‌ای) هم شانسی است و به خوبی و امنیت کشور بستگی دارد.",
         f"💰 موجودی: {fmt(p['coins'])} سکه",
     ])
