@@ -423,6 +423,9 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if i in p["built"]:
             await show(q, "این شهر رو قبلاً ساختی.", cities_kb(p))
             return
+        if city_locked(p, i):
+            await q.answer("🔒 این شهر قفله — اول شهر قبلی رو بساز", show_alert=True)
+            return
         if p["coins"] < cost:
             await show(q, f"پول کافی نداری!\n{name}: {fmt(cost)}\nموجودی: {fmt(p['coins'])}",
                        cities_kb(p))

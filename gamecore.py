@@ -1365,6 +1365,9 @@ def roll_grade(p):
 
 
 def build_house(p):
+    why = house_block_reason(p)
+    if why:
+        return why
     if p["coins"] < HOUSE_COST:
         return f"پول کافی نداری! هر خانه {fmt(HOUSE_COST)}"
     p["coins"] -= HOUSE_COST
@@ -1386,6 +1389,37 @@ def build_house(p):
     if found:
         msg = ("🎉 تبریک! تو یه مردم درجه‌دار گرفتی: " + "، ".join(found) + "\n\n" + msg)
     return msg
+
+
+HOUSES_PER_CITY = 25
+
+
+def city_locked(p, i):
+    """شهرها به ترتیب باز می‌شوند: هر شهر وقتی باز است که قبلی ساخته شده باشد."""
+    if i in p.get("built", []):
+        return False
+    return i > 0 and (i - 1) not in p.get("built", [])
+
+
+def house_limit(p):
+    """سقف خانه: ۲۵ به ازای هر شهر ساخته‌شده؛ بعد از همهٔ شهرها بی‌نهایت (None)."""
+    n = len(p.get("built", []))
+    if n >= len(cities(p)):
+        return None
+    return n * HOUSES_PER_CITY
+
+
+def house_block_reason(p):
+    if not p.get("built"):
+        return "اول شهر اول رو بساز."
+    if 0 not in p["villages"].get("0", []) or len(p["villages"].get("0", [])) < 3:
+        return ("اول باید شهر اول و همهٔ روستاهاش (۳ تا) رو بخری، بعد می‌تونی خانه بخری.\n"
+                f"🏘 روستاهای ساخته‌شده: {len(p['villages'].get('0', []))} از ۳")
+    lim = house_limit(p)
+    if lim is not None and p.get("houses", 0) >= lim:
+        return (f"🏠 ظرفیت خانه‌ها پر شد ({p.get('houses', 0)} از {lim}).\n"
+                "شهر بعدی رو بساز تا جای بیشتر باز شه؛ بعد از همهٔ شهرها بی‌نهایت می‌شه.")
+    return ""
 
 
 def count_civs(p, grade=None):
@@ -1474,6 +1508,8 @@ def house_text(p):
         f"🏘 غیرنظامی: {count_civs(p)}",
         f"🪖 سرباز: {len(p.get('army') or [])}",
         "",
+        ("سقف خانه‌ها: بی‌نهایت" if house_limit(p) is None
+         else f"سقف خانه‌ها: {p.get('houses', 0)} از {house_limit(p)}"),
         f"قیمت هر خانه: {fmt(HOUSE_COST)}",
         "هر خانه ۴ نفر مردم اضافه می‌کند؛ همه غیرنظامی‌اند و درجه‌شون شانسیه.",
         "درجهٔ هر نفر (ساده / کمیاب / افسانه‌ای) هم شانسی است و به خوبی و امنیت کشور بستگی دارد.",
