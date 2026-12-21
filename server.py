@@ -22,10 +22,10 @@ def state(uid):
     G.accrue(p)
     if not p["country"]:
         return {"needCountry": True,
-                "countries": [{"name": n, "flag": WORLD[n]["f"]} for n in ORDER]}
+                "countries": [{"name": n, "label": G.oldc(n), "flag": WORLD[n]["f"]} for n in ORDER]}
     out = {
         "needCountry": False,
-        "country": p["country"], "flag": G.flag(p),
+        "country": p["country"], "countryLabel": G.oldc(p["country"]), "flag": G.flag(p),
         "owner": p.get("owner") or "بدون نام",
         "name": p["name"],
         "coins": p["coins"], "coinsF": G.fmt(p["coins"]),
@@ -54,13 +54,15 @@ def state(uid):
                                          else G.fmt(G.source_cost(G.source_level(p, ci, si)))}
                                for si in range(2)]}
                     for ci in p["built"]],
-        "army": {"civ": p.get("civ", 0), "houses": p.get("houses", 0),
+        "army": {"civ": G.count_civs(p), "houses": p.get("houses", 0),
                  "houseCostF": G.fmt(G.HOUSE_COST),
                  "total": len(p.get("army") or []),
-                 "types": [{"t": t, "name": G.SOLDIER_TYPES[t], "icon": G.SOLDIER_ICON[t],
+                 "types": [{"t": t, "name": G.legend_units(p)[t], "icon": G.SOLDIER_ICON[t],
                             "costF": G.fmt(G.SOLDIER_COST[t]),
                             "n": sum(1 for e in (p.get("army") or []) if int(e[0]) == t)}
                            for t in range(4)]},
+        "houses": {"n": p.get("houses", 0), "costF": G.fmt(G.HOUSE_COST),
+                   "text": G.house_text(p).split("\n")},
         "map": G.map_data(p),
         "ally": (lambda al: {
             "owner": al.get("owner") or "بدون نام",

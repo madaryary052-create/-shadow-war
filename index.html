@@ -106,7 +106,7 @@ function render(){
     a.innerHTML = '<div class="card"><h3>کشورت را انتخاب کن</h3><div class="grid" id="clist"></div></div>';
     const c = document.getElementById('clist');
     STATE.countries.forEach(x => {
-      const b = el(`<button class="btn small">${x.flag} ${x.name}</button>`);
+      const b = el(`<button class="btn small">${x.flag} ${x.label || x.name}</button>`);
       b.onclick = () => act({action:'pick', name:x.name});
       c.appendChild(b);
     });
@@ -115,7 +115,7 @@ function render(){
   const s = STATE;
   a.innerHTML = `
   <div class="top">
-    <div class="row"><b>${s.flag} ${s.country}</b><span class="pill">👤 ${s.owner}</span></div>
+    <div class="row"><b>${s.flag} ${s.countryLabel || s.country}</b><span class="pill">👤 ${s.owner}</span></div>
     <div class="row"><span class="muted">💰 موجودی</span><b>${s.coinsF}</b></div>
     <div class="row"><span class="muted">📈 درآمد ساعتی</span><span>${s.incomeF}</span></div>
     <div class="row"><span class="muted">🌍 مساحت</span><span>${s.area.toLocaleString('fa-IR')} کیلومتر</span></div>
@@ -125,7 +125,7 @@ function render(){
   <div class="tabs" id="tabs"></div>
   <div id="tab"></div>`;
 
-  const tabs = [["map","🗺 نقشه"],["ally","🤝 اتحاد"],["people","👥 مردم"],["cities","🏙 شهرها"],["villages","🏘 روستاها"],["sources","🏭 کارگاه‌ها"],
+  const tabs = [["map","🗺 نقشه"],["ally","🤝 اتحاد"],["people","👥 مردم"],["houses","🏠 خانه‌ها"],["cities","🏙 شهرها"],["villages","🏘 روستاها"],["sources","🏭 کارگاه‌ها"],
                 ["army","⚔️ ارتش"],["war","🌍 سرزمین"],["top","🏆 برترین‌ها"],["toparmy","🏆 ارتش‌ها"],["other","⚙️"]];
   const tb = document.getElementById('tabs');
   tabs.forEach(([k,label])=>{
@@ -222,13 +222,16 @@ function render(){
       t.appendChild(d);
     });
   }
+  else if (TAB === 'houses') {
+    t.innerHTML = `<div class="card"><pre>${s.houses.text.join('\n')}</pre>
+      <button class="btn gold" id="hbtn">🏗 خرید خانه — ${s.houses.costF}</button></div>`;
+    document.getElementById('hbtn').onclick = ()=>act({action:'house'});
+  }
   else if (TAB === 'army') {
     const A = s.army;
     let html = `<div class="card"><h3>⚔️ ارتش — قدرت ${s.power.toLocaleString()}</h3>
       <div class="row"><span class="muted">🪖 سربازها</span><span>${A.total}</span></div>
-      <div class="row"><span class="muted">🏘 غیرنظامی</span><span>${A.civ}</span></div>
-      <div class="row"><span class="muted">🏠 خانه‌ها</span><span>${A.houses}</span></div>
-      <button class="btn gold" data-act="house">🏠 ساخت خانه — ${A.houseCostF}</button></div>`;
+      <div class="row"><span class="muted">🏘 غیرنظامی</span><span>${A.civ}</span></div>`;
     html += '<div class="card"><h3>➕ استخدام سرباز</h3>';
     A.types.forEach(u=>{ html += `<div class="listitem"><span>${u.icon} ${u.name} × ${u.n}</span>
         <button class="btn small gold" data-unit="${u.t}">${u.costF}</button></div>`; });

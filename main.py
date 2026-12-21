@@ -107,7 +107,7 @@ def save_panels():
 def country_kb():
     rows, row = [], []
     for name in ORDER:
-        row.append(InlineKeyboardButton(f"{WORLD[name]['f']} {name}",
+        row.append(InlineKeyboardButton(f"{WORLD[name]['f']} {oldc(name)}",
                                         callback_data=f"pick:{name}"))
         if len(row) == 2:
             rows.append(row)
@@ -142,7 +142,7 @@ def main_kb(private=False, is_owner=False):
          InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
         [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
          InlineKeyboardButton("🤝 اتحاد", callback_data="ally")],
-        [InlineKeyboardButton("🏠 ساخت خانه", callback_data="house"),
+        [InlineKeyboardButton("🏠 خانه‌ها", callback_data="houses"),
          InlineKeyboardButton("🪖 مردم ارتش", callback_data="roster")],
         [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
          InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
@@ -171,7 +171,7 @@ def _old_main_kb():
          InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
         [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
          InlineKeyboardButton("🤝 اتحاد", callback_data="ally")],
-        [InlineKeyboardButton("🏠 ساخت خانه", callback_data="house"),
+        [InlineKeyboardButton("🏠 خانه‌ها", callback_data="houses"),
          InlineKeyboardButton("🪖 مردم ارتش", callback_data="roster")],
         [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
          InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
@@ -249,13 +249,52 @@ def city_sources_kb(p, ci):
 
 def army_kb(p):
     rows = []
+    lu = legend_units(p)
     for t in range(4):
         rows.append([InlineKeyboardButton(
-            f"{SOLDIER_ICON[t]} {SOLDIER_TYPES[t]} — {fmt(SOLDIER_COST[t])}",
-            callback_data=f"buyunit:{t}")])
+            f"{SOLDIER_ICON[t]} {lu[t]}", callback_data=f"army:t:{t}")])
+    rows.append([InlineKeyboardButton("⭐ افراد درجه‌دار", callback_data="elite")])
     rows.append([InlineKeyboardButton("🧑‍🤝‍🧑 مردم ارتش", callback_data="roster")])
     rows.append([InlineKeyboardButton("🏆 برترین‌های ارتش", callback_data="toparmy")])
     rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def army_type_text(p, t):
+    lu = legend_units(p)
+    lines = [f"{SOLDIER_ICON[t]} {lu[t]}", "",
+             f"قدرت پایه: {SOLDIER_POWER[t]}", ""]
+    for g in range(3):
+        lines.append(f"• {lu[t]} {GRADE_LABELS[t][g]} — هر نفر {fmt(soldier_cost(t, g))} — قدرت {int(SOLDIER_POWER[t] * SOLDIER_GMULT[g])}")
+    lines += ["", f"هر بار زدن دکمه، ۳ نفر خریده می‌شود.",
+              f"🧑‍🤝‍🧑 غیرنظامی موجود: {count_civs(p)}"]
+    return "\n".join(lines)
+
+
+def army_type_kb(p, t):
+    rows = []
+    for g in range(3):
+        total = soldier_cost(t, g) * 3
+        rows.append([InlineKeyboardButton(
+            f"{GRADE_LABELS[t][g]} ×۳ — {fmt(total)} ({count_civs(p, g)} نفر داری)",
+            callback_data=f"buy3:{t}:{g}")])
+    rows.append([InlineKeyboardButton("⬅️ برگشت", callback_data="army")])
+    return InlineKeyboardMarkup(rows)
+
+
+def elite_kb(p):
+    rows = []
+    for g, lbl in ((2, "🟣 افسانه‌ای"), (1, "🔵 کمیاب")):
+        if count_civs(p, g) > 0:
+            rows.append([InlineKeyboardButton(f"{lbl} — {count_civs(p, g)} نفر", callback_data=f"eli:g:{g}")])
+    rows.append([InlineKeyboardButton("⬅️ برگشت", callback_data="army")])
+    return InlineKeyboardMarkup(rows)
+
+
+def elite_type_kb(p, g):
+    lu = legend_units(p)
+    rows = [[InlineKeyboardButton(f"{SOLDIER_ICON[t]} {lu[t]}", callback_data=f"eli:set:{g}:{t}")] for t in range(4)]
+    rows.append([InlineKeyboardButton("⬅️ برگشت", callback_data="elite")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -546,19 +585,50 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await show(q, "✅ فرودگاه ساخته شد!\n\n" + army_text(p), army_kb(p))
         return
 
-    if d.startswith("buyunit:"):
-        t = int(d.split(":")[1])
-        msg = recruit_soldier(p, t)
+    if d.startswith("army:t:"):
+        t = int(d.split(":")[2])
+        await show(q, army_type_text(p, t), army_type_kb(p, t))
+        return
+
+    if d.startswith("buy3:"):
+        _, t, gr = d.split(":")
+        msg = recruit_soldier(p, int(t), int(gr), 3)
         save_data()
-        await q.answer(msg, show_alert=True)
-        await show(q, army_text(p), army_kb(p))
+        await q.answer(msg[:190], show_alert=True)
+        await show(q, army_type_text(p, int(t)), army_type_kb(p, int(t)))
+        return
+
+    if d == "elite":
+        await show(q, elite_text(p), elite_kb(p))
+        return
+
+    if d.startswith("eli:g:"):
+        gr = int(d.split(":")[2])
+        await show(q, elite_text(p), elite_type_kb(p, gr))
+        return
+
+    if d.startswith("eli:set:"):
+        _, _, gr, t = d.split(":")
+        msg = assign_civilian(p, int(gr), int(t))
+        save_data()
+        await q.answer(msg[:190], show_alert=True)
+        await show(q, elite_text(p), elite_kb(p))
+        return
+
+    if d == "houses":
+        await show(q, house_text(p), InlineKeyboardMarkup([
+            [InlineKeyboardButton(f"🏗 خرید خانه — {fmt(HOUSE_COST)}", callback_data="house")],
+            [InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        save_data()
         return
 
     if d == "house":
         msg = build_house(p)
         save_data()
-        await q.answer(msg, show_alert=True)
-        await show(q, army_text(p), army_kb(p))
+        await q.answer(msg[:190], show_alert=True)
+        await show(q, house_text(p), InlineKeyboardMarkup([
+            [InlineKeyboardButton(f"🏗 خرید خانه — {fmt(HOUSE_COST)}", callback_data="house")],
+            [InlineKeyboardButton("بازگشت", callback_data="back")]]))
         return
 
     if d == "roster" or d.startswith("roster:p:"):
@@ -602,11 +672,15 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await show(q, txt, kb)
             else:
                 nm = person_name(p, idx)
+                ci = idx - len(army)
+                cv = civs(p)
+                gr = int(cv[ci]) if ci < len(cv) else 0
+                lu = legend_units(p)
+                glabel = GRADE_LABELS[0][min(gr, 2)]
                 kb = InlineKeyboardMarkup([
-                    [InlineKeyboardButton(f"{SOLDIER_ICON[t]} {SOLDIER_TYPES[t]} ({fmt(SOLDIER_COST[t])})",
-                                          callback_data=f"ros:mk:{idx}:{t}")] for t in range(4)] +
-                    [[InlineKeyboardButton("⬅️ برگشت", callback_data="roster")]])
-                await show(q, f"🏠 {nm}\nغیرنظامی — می‌تونی سربازش کنی:", kb)
+                    [InlineKeyboardButton(f"{SOLDIER_ICON[t]} {lu[t]}", callback_data=f"ros:mk:{idx}:{t}")]
+                    for t in range(4)] + [[InlineKeyboardButton("⬅️ برگشت", callback_data="roster")]])
+                await show(q, f"🏠 {nm}\nغیرنظامی ({glabel}) — به چی تبدیلش کنم؟", kb)
         elif parts[1] == "up":
             msg = upgrade_soldier(p, idx)
             save_data()
@@ -622,16 +696,16 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if idx < len(army):
                 await q.answer("این نفر از قبل سربازه", show_alert=True)
                 return
-            if p["coins"] < SOLDIER_COST[t]:
-                await q.answer(f"پول کافی نداری ({fmt(SOLDIER_COST[t])})", show_alert=True)
+            cv = civs(p)
+            ci = idx - len(army)
+            if ci < 0 or ci >= len(cv):
+                await q.answer("این نفر پیدا نشد", show_alert=True)
                 return
-            p["coins"] -= SOLDIER_COST[t]
-            p["spent"] += SOLDIER_COST[t]
-            p["civ"] = max(0, p.get("civ", 0) - 1)
-            g = roll_grade(p)
-            army.append([t, g, 0])
+            gr = int(cv.pop(ci))
+            lu_t = legend_units(p)[t]
+            army.append([t, gr, 0])
             save_data()
-            await q.answer(f"✅ {SOLDIER_TYPES[t]} {SOLDIER_GRADES[g]} شد", show_alert=True)
+            await q.answer(f"✅ {lu_t} {GRADE_LABELS[t][min(gr, 2)]} شد", show_alert=True)
             await show(q, army_text(p), army_kb(p))
         return
 

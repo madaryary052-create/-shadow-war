@@ -292,7 +292,7 @@ def get_player(uid):
     p.setdefault("royal_cities", [])
     p.setdefault("last_baby", 0)
     p.setdefault("houses", 0)
-    p.setdefault("civ", 0)
+    p.setdefault("civs", [])
     if not isinstance(p.get("army"), list):
         p["army"] = []
     # مهاجرت نیروهای قدیمی به فهرست ارتش
@@ -429,7 +429,7 @@ def panel_text(p):
     if not p["country"]:
         return "برای شروع، کشورت را انتخاب کن:"
     return "\n".join([
-        f"{flag(p)} کشور: {p['country']} — 👤 {p.get('owner') or 'بدون نام'}",
+        f"{flag(p)} کشور: {oldc(p['country'])} — 👤 {p.get('owner') or 'بدون نام'}",
         f"🏙 مرکز: {p['name']}",
         f"درجه | {rank_of(p['pop'])}",
         f"جمعیت: {p['pop']:,}",
@@ -466,7 +466,7 @@ def city_sources_text(p, ci):
     return "\n".join(lines)
 
 def army_text(p):
-    lines = [f"⚔️ ارتش {p['country']} {flag(p)}", ""]
+    lines = [f"⚔️ ارتش {oldc(p['country'])} {flag(p)}", ""]
     army = p.get("army") or []
     from collections import Counter
     cnt = Counter((int(e[0]), int(e[1])) for e in army)
@@ -478,16 +478,16 @@ def army_text(p):
             for gr in range(3):
                 n = cnt.get((t, gr), 0)
                 if n:
-                    parts.append(f"{SOLDIER_GRADES[gr]}: {n}")
+                    parts.append(f"{GRADE_LABELS[t][gr]}: {n}")
             if parts:
-                lines.append(f"{SOLDIER_ICON[t]} {SOLDIER_TYPES[t]} ({sum(cnt.get((t, gr), 0) for gr in range(3))}) — "
+                lines.append(f"{SOLDIER_ICON[t]} {legend_units(p)[t]} ({sum(cnt.get((t, gr), 0) for gr in range(3))}) — "
                              + "، ".join(parts))
         lines.append("")
         lines.append(f"🪖 مجموع سربازها: {len(army)}")
         up = sum(1 for e in army if int(e[2]) >= MAX_UPGRADE)
         lines.append(f"⏫ فول‌ارتقا: {up} | میانگین لول: {sum(int(e[2]) for e in army) / len(army):.1f}")
     lines += ["",
-              f"🏘 مردم غیرنظامی (برای استخدام): {p.get('civ', 0)}",
+              f"🏘 مردم غیرنظامی (برای استخدام): {count_civs(p)}",
               f"🧑‍🤝‍🧑 کل مردم: {total_people(p)} — 🏠 خانه‌ها: {p.get('houses', 0)}",
               f"⚔️ قدرت کل: {army_power(p):,}",
               f"💰 موجودی: {fmt(p['coins'])} سکه"]
@@ -495,7 +495,7 @@ def army_text(p):
 
 
 def war_text(p):
-    lines = [f"🌍 سرزمین {p['country']} {flag(p)}", "",
+    lines = [f"🌍 سرزمین {oldc(p['country'])} {flag(p)}", "",
              f"مساحت: {country_area(p):,} کیلومتر مربع",
              f"⚔️ قدرت ارتش: {army_power(p):,}", ""]
     if p.get("holds"):
@@ -662,7 +662,7 @@ def _line_player(i, pl, by="income"):
     cities_n = len(pl.get("built", []))
     units = len(pl.get("army") or [])
     planes = 0
-    parts = [f"{medal} {who} — {fl} {pl.get('country', '')}"]
+    parts = [f"{medal} {who} — {fl} {oldc(pl.get('country', ''))}"]
     parts.append(f"💰 {fmt(pl.get('coins', 0))} سکه")
     parts.append(f"📈 {fmt(inc)} در ساعت")
     parts.append(f"🏙 {cities_n} شهر")
@@ -722,7 +722,7 @@ def player_profile_text(pl, uid=""):
     fl = WORLD.get(pl.get("country"), {}).get("f", "")
     lines = [
         f"👤 {pl.get('owner') or 'بدون نام'}  (ID: {uid})",
-        f"{fl} کشور: {pl.get('country') or '—'}",
+        f"{fl} کشور: {oldc(pl['country']) if pl.get('country') else '—'}",
         f"💰 سکه: {fmt(pl.get('coins', 0))}",
         f"📈 درآمد ساعتی: {fmt(city_income(pl))}",
         f"🏙 شهرها: {len(pl.get('built', []))} — مساحت {country_area(pl):,} کیلومتر",
@@ -1119,13 +1119,17 @@ def do_coop_attack(a_uid, ally_uid, target_uid):
 
 
 # ================= سیستم ارتش جدید =================
-SOLDIER_TYPES = ["سرباز", "اسب‌سوار", "تیرکمان‌دار", "نیزه‌دار"]
+SOLDIER_TYPES = ["سرباز", "اسب‌سوار", "کمان‌دار", "نیزه‌دار"]
 SOLDIER_ICON = ["🪖", "🐎", "🏹", "🔱"]
 SOLDIER_POWER = [100, 250, 150, 200]
-SOLDIER_COST = [1_000_000, 2_500_000, 1_500_000, 2_000_000]
-SOLDIER_GRADES = ["ساده", "اعظم", "پادشاه"]
+SOLDIER_BASE_COST = [20_000, 60_000, 30_000, 20_000]
+GRADE_PRICE_MULT = [1.0, 1.25, 1.5]
+GRADE_LABELS = [["ساده", "اعظم", "پادشاه"],
+                ["ساده", "دلاور", "افسانه‌ای"],
+                ["ساده", "زبده", "استاد"],
+                ["ساده", "دلاور", "پادشاه"]]
 SOLDIER_GMULT = [1.0, 1.6, 2.5]
-HOUSE_COST = 300_000
+HOUSE_COST = 25_000
 MAX_UPGRADE = 5
 UPGRADE_STEP = 0.25
 
@@ -1208,6 +1212,45 @@ def person_name(p, idx, gender=None):
     return base if n == 1 else f"{base} {n}"
 
 
+LEGEND_WORD = {
+    "ایران": "جاویدان", "ترکیه": "ینیچری", "عراق": "بابل", "عربستان": "حجاز",
+    "امارات": "ساحل", "مصر": "فراعنه", "روسیه": "کیف", "چین": "هان",
+    "آمریکا": "سیزده‌مستعمره", "انگلیس": "بریتانیا", "فرانسه": "گال",
+    "آلمان": "ژرمانیا", "ایتالیا": "روم", "اسپانیا": "هیسپانیا", "ژاپن": "سامورایی",
+    "کره جنوبی": "چوسون", "هند": "بهارات", "پاکستان": "سند", "افغانستان": "خراسان",
+    "آذربایجان": "آتروپاتن", "سوریه": "شام", "قطر": "مِحال", "برزیل": "تیرا",
+    "آرژانتین": "ریوپلاتا", "استرالیا": "قارهٔ جنوبی", "کانادا": "نوفرانسه",
+    "اوکراین": "کی‌یف", "اندونزی": "مجاپاهیت", "مالزی": "ملاکا",
+    "مراکش": "فاس", "یونان": "هلاس",
+}
+
+ANCIENT_COUNTRY = {
+    "ایران": "پارس", "ترکیه": "عثمانی", "عراق": "بین‌النهرین", "عربستان": "نجد و حجاز",
+    "امارات": "ساحل دزدان", "مصر": "مصر باستان", "روسیه": "روس کیف", "چین": "امپراتوری هان",
+    "آمریکا": "سیزده مستعمره", "انگلیس": "بریتانیا", "فرانسه": "گال", "آلمان": "ژرمانیا",
+    "ایتالیا": "روم باستان", "اسپانیا": "هیسپانیا", "ژاپن": "امپراتوری نیهون",
+    "کره جنوبی": "پادشاهی چوسون", "هند": "بهارات", "پاکستان": "سند", "افغانستان": "خراسان",
+    "آذربایجان": "آتروپاتن", "سوریه": "شام", "قطر": "مِحال", "برزیل": "پادشاهی برزیل",
+    "آرژانتین": "ریو دلا پلاتا", "استرالیا": "قارهٔ جنوبی", "کانادا": "نوفرانسه",
+    "اوکراین": "روس کوچک", "اندونزی": "مجاپاهیت", "مالزی": "ملاکا",
+    "مراکش": "فاس", "یونان": "هلاس",
+}
+
+
+def oldc(country):
+    return ANCIENT_COUNTRY.get(country, country)
+
+
+def legend_units(p):
+    w = LEGEND_WORD.get(p.get("country") or "", "")
+    base = [f"سرباز {w}".strip(), f"سواره {w}".strip(), f"کماندار {w}".strip(), f"نیزه‌دار {w}".strip()]
+    return base
+
+
+def soldier_cost(t, g):
+    return int(SOLDIER_BASE_COST[int(t)] * GRADE_PRICE_MULT[int(g)])
+
+
 def soldier_power(e):
     t, g, l = int(e[0]), int(e[1]), int(e[2])
     return int(SOLDIER_POWER[t % 4] * SOLDIER_GMULT[min(g, 2)] * (1 + UPGRADE_STEP * l))
@@ -1215,11 +1258,19 @@ def soldier_power(e):
 
 def soldier_label(e):
     t, g, l = int(e[0]), int(e[1]), int(e[2])
-    return f"{SOLDIER_ICON[t % 4]} {SOLDIER_TYPES[t % 4]} {SOLDIER_GRADES[min(g, 2)]} — لول {l}"
+    return f"{SOLDIER_ICON[t % 4]} {SOLDIER_TYPES[t % 4]} {GRADE_LABELS[t % 4][min(g, 2)]} — لول {l}"
+
+
+def civs(p):
+    cv = p.get("civs")
+    if not isinstance(cv, list):
+        cv = [0] * int(p.get("civ", 0) or 0)
+        p["civs"] = cv
+    return cv
 
 
 def total_people(p):
-    return p.get("civ", 0) + len(p.get("army") or [])
+    return len(civs(p)) + len(p.get("army") or [])
 
 
 def roll_grade(p):
@@ -1241,37 +1292,72 @@ def build_house(p):
     p["houses"] = p.get("houses", 0) + 1
     p["pop"] = p.get("pop", 0) + 4
     k = _random.randint(1, 3)
+    cv = civs(p)
     new_soldiers = []
-    for _ in range(k):
-        t = _random.choices(range(4), weights=[5, 2, 3, 3])[0]
+    for i in range(4):
         g = roll_grade(p)
-        p.setdefault("army", []).append([t, g, 0])
-        new_soldiers.append(f"{SOLDIER_TYPES[t]} {SOLDIER_GRADES[g]}")
-    p["civ"] = p.get("civ", 0) + (4 - k)
+        if i < k:
+            t = _random.choices(range(4), weights=[5, 2, 3, 3])[0]
+            p.setdefault("army", []).append([t, g, 0])
+            new_soldiers.append(soldier_label([t, g, 0]))
+        else:
+            cv.append(g)
     msg = (f"🏠 خانه ساخته شد! +۴ نفر به مردم اضافه شد\n"
            f"🪖 از این ۴ نفر {k} نفر سرباز شدن: " + "، ".join(new_soldiers) +
-           f"\n🏘 مردم غیرنظامی: {p['civ']}")
+           f"\n🏘 غیرنظامی‌ها: {len(cv)}")
     return msg
 
 
-def recruit_soldier(p, t):
-    t = int(t)
-    if p.get("civ", 0) < 1:
-        return "مردم غیرنظامی نداری — اول خانه بساز."
-    cost = SOLDIER_COST[t]
+def count_civs(p, grade=None):
+    cv = civs(p)
+    if grade is None:
+        return len(cv)
+    return sum(1 for x in cv if int(x) == int(grade))
+
+
+def recruit_soldier(p, t, grade=0, n=3):
+    """خرید n سرباز از یک درجه."""
+    t, grade = int(t), int(grade)
+    if total_people(p) == 0:
+        return "🏠 یادت رفته! اول باید خانه بخری و مردم خودت رو زیاد کنی تا بتونی سرباز بگیری."
+    have = count_civs(p, grade)
+    if have < n:
+        return f"از مردم درجهٔ «{GRADE_LABELS[t % 4][grade]}» فقط {have} نفر داری — به {n} نفر نیازه."
+    cost = soldier_cost(t, grade) * n
     if p["coins"] < cost:
         return f"پول کافی نداری ({fmt(cost)})"
     p["coins"] -= cost
     p["spent"] += cost
-    p["civ"] -= 1
-    g = roll_grade(p)
-    p["army"].append([t, g, 0])
-    return f"✅ {SOLDIER_TYPES[t]} {SOLDIER_GRADES[g]} به ارتش پیوست (+{soldier_power([t, g, 0])} قدرت)"
+    cv = civs(p)
+    removed = 0
+    keep = []
+    for x in cv:
+        if int(x) == grade and removed < n:
+            removed += 1
+        else:
+            keep.append(x)
+    p["civs"] = keep
+    for _ in range(n):
+        p.setdefault("army", []).append([t, grade, 0])
+    return (f"✅ {n} نفر {SOLDIER_TYPES[t % 4]} {GRADE_LABELS[t % 4][grade]} به ارتش پیوست "
+            f"({fmt(cost)} — هر نفر {fmt(cost // n)})")
+
+
+def assign_civilian(p, grade, t):
+    """یک فرد درجه‌دار را به سرباز/کماندار/اسب‌سوار تبدیل می‌کند."""
+    grade, t = int(grade), int(t)
+    cv = civs(p)
+    idx = next((i for i, x in enumerate(cv) if int(x) == grade), None)
+    if idx is None:
+        return "این فرد رو پیدا نکردم."
+    cv.pop(idx)
+    p.setdefault("army", []).append([t, grade, 0])
+    return f"✅ {SOLDIER_TYPES[t % 4]} {GRADE_LABELS[t % 4][grade]} ساخته شد (+{soldier_power([t, grade, 0])} قدرت)"
 
 
 def upgrade_cost(e):
     t, g, l = int(e[0]), int(e[1]), int(e[2])
-    return int(SOLDIER_COST[t] * (0.4 + 0.3 * l))
+    return int(soldier_cost(t, g) * (0.6 + 0.4 * l))
 
 
 def upgrade_soldier(p, idx):
@@ -1294,10 +1380,37 @@ def dismiss_soldier(p, idx):
     army = p.get("army") or []
     if idx < 0 or idx >= len(army):
         return "پیدا نشد."
-    lab = soldier_label(army[idx])
-    army.pop(idx)
-    p["civ"] = p.get("civ", 0) + 1
-    return f"❌ {lab} از ارتش اخراج شد و به مردم عادی پیوست."
+    e = army.pop(idx)
+    civs(p).append(int(e[1]))
+    return f"❌ {soldier_label(e)} از ارتش بیرون رفت و به مردم عادی پیوست."
+
+
+def house_text(p):
+    return "\n".join([
+        "🏠 خانه‌ها",
+        "",
+        f"خانه‌ها: {p.get('houses', 0)}",
+        f"🧑‍🤝‍🧑 کل مردم: {total_people(p)}",
+        f"🏘 غیرنظامی: {count_civs(p)}",
+        f"🪖 سرباز: {len(p.get('army') or [])}",
+        "",
+        f"قیمت هر خانه: {fmt(HOUSE_COST)}",
+        "هر خانه ۴ نفر به مردم اضافه می‌کند؛ ۱ تا ۳ نفرشان با شانس سرباز می‌شوند.",
+        f"💰 موجودی: {fmt(p['coins'])} سکه",
+    ])
+
+
+def elite_text(p):
+    c1 = count_civs(p, 1)
+    c2 = count_civs(p, 2)
+    return "\n".join([
+        "⭐ افراد درجه‌دار",
+        "",
+        f"🔵 کمیاب: {c1} نفر",
+        f"🟣 افسانه‌ای: {c2} نفر",
+        "",
+        "این افراد را می‌توانی به سرباز، کمان‌دار یا اسب‌سوار تبدیل کنی:",
+    ])
 
 
 def roster_page(p, page, size=20):
@@ -1306,18 +1419,22 @@ def roster_page(p, page, size=20):
     pages = max(1, (total + size - 1) // size)
     page = max(0, min(page, pages - 1))
     army = p.get("army") or []
+    cv = civs(p)
     out = []
     start = page * size
     for idx in range(start, min(total, start + size)):
         if idx < len(army):
             out.append((idx, person_name(p, idx), True, soldier_label(army[idx])))
         else:
-            out.append((idx, person_name(p, idx), False, "🏠 غیرنظامی"))
+            ci = idx - len(army)
+            gr = int(cv[ci]) if ci < len(cv) else 0
+            tag = {0: "🏠 غیرنظامی", 1: "🔵 غیرنظامی کمیاب", 2: "🟣 غیرنظامی افسانه‌ای"}[min(gr, 2)]
+            out.append((idx, person_name(p, idx), False, tag))
     return out, page, pages, total
 
 
 def roster_text(p):
     return (f"🧑‍🤝‍🧑 مردم سرزمین: {total_people(p)} نفر\n"
             f"🏠 خانه‌ها: {p.get('houses', 0)}\n"
-            f"🪖 سربازها: {len(p.get('army') or [])} | 🏘 غیرنظامی: {p.get('civ', 0)}\n"
+            f"🪖 سربازها: {len(p.get('army') or [])} | 🏘 غیرنظامی: {count_civs(p)}\n"
             f"⚔️ قدرت ارتش: {army_power(p):,}")
