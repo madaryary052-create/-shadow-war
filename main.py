@@ -421,14 +421,13 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         i = int(d.split(":")[1])
         name, cost, inc = cities(p)[i]
         if i in p["built"]:
-            await show(q, "این شهر رو قبلاً ساختی.", cities_kb(p))
+            await q.answer("این شهر رو قبلاً ساختی.", show_alert=True)
             return
         if city_locked(p, i):
             await q.answer("🔒 این شهر قفله — اول شهر قبلی رو بساز", show_alert=True)
             return
         if p["coins"] < cost:
-            await show(q, f"پول کافی نداری!\n{name}: {fmt(cost)}\nموجودی: {fmt(p['coins'])}",
-                       cities_kb(p))
+            await q.answer(f"پول کافی نداری!\n{name}: {fmt(cost)}\nموجودی: {fmt(p['coins'])}", show_alert=True)
             save_data()
             return
         p["coins"] -= cost
@@ -461,11 +460,10 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         vn, price, inc = village_info(p, ci, vi)
         bought = p["villages"].get(str(ci), [])
         if vi in bought:
-            await show(q, city_villages_text(p, ci), city_villages_kb(p, ci))
+            await q.answer("این روستا رو قبلاً خریدی.", show_alert=True)
             return
         if p["coins"] < price:
-            await show(q, f"پول کافی نداری!\n{vn}: {fmt(price)}\nموجودی: {fmt(p['coins'])}",
-                       city_villages_kb(p, ci))
+            await q.answer(f"پول کافی نداری!\n{vn}: {fmt(price)}\nموجودی: {fmt(p['coins'])}", show_alert=True)
             save_data()
             return
         p["coins"] -= price
@@ -532,12 +530,11 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ci, si = int(ci_s), int(si_s)
         lvl = source_level(p, ci, si)
         if lvl >= SOURCE_MAX_LEVEL:
-            await show(q, city_sources_text(p, ci), city_sources_kb(p, ci))
+            await q.answer("این کارگاه به بالاترین لول رسیده.", show_alert=True)
             return
         cost = source_cost(lvl)
         if p["coins"] < cost:
-            await show(q, f"پول کافی نداری!\nارتقا: {fmt(cost)}\nموجودی: {fmt(p['coins'])}",
-                       city_sources_kb(p, ci))
+            await q.answer(f"پول کافی نداری!\nارتقا: {fmt(cost)}\nموجودی: {fmt(p['coins'])}", show_alert=True)
             save_data()
             return
         p["coins"] -= cost
