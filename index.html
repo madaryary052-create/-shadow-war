@@ -224,19 +224,18 @@ function render(){
   }
   else if (TAB === 'army') {
     const A = s.army;
-    let html = `<div class="card"><h3>🏛 پادگان ${A.barracks?'✅':'❌'}</h3>`;
-    if (!A.barracks) html += `<button class="btn gold" data-act="barracks">ساخت پادگان — ${A.barracksCostF}</button>`;
-    else A.units.forEach(u=>{ html += `<div class="listitem"><span>${u.name} × ${u.n}</span>
-        <button class="btn small gold" data-unit="${u.i}">${A.unitCostF}</button></div>`; });
-    html += `</div><div class="card"><h3>🛫 فرودگاه ${A.airport?'✅':'❌'}</h3>`;
-    if (!A.airport) html += `<button class="btn gold" data-act="airport">ساخت فرودگاه — ${A.airportCostF}</button>`;
-    else A.planes.forEach(p=>{ html += `<div class="listitem"><span>${p.name} × ${p.n}</span>
-        <button class="btn small gold" data-plane="${p.i}">${A.planeCostF}</button></div>`; });
-    html += `</div>`;
+    let html = `<div class="card"><h3>⚔️ ارتش — قدرت ${s.power.toLocaleString()}</h3>
+      <div class="row"><span class="muted">🪖 سربازها</span><span>${A.total}</span></div>
+      <div class="row"><span class="muted">🏘 غیرنظامی</span><span>${A.civ}</span></div>
+      <div class="row"><span class="muted">🏠 خانه‌ها</span><span>${A.houses}</span></div>
+      <button class="btn gold" data-act="house">🏠 ساخت خانه — ${A.houseCostF}</button></div>`;
+    html += '<div class="card"><h3>➕ استخدام سرباز</h3>';
+    A.types.forEach(u=>{ html += `<div class="listitem"><span>${u.icon} ${u.name} × ${u.n}</span>
+        <button class="btn small gold" data-unit="${u.t}">${u.costF}</button></div>`; });
+    html += '</div>';
     t.innerHTML = html;
-    t.querySelectorAll('[data-act]').forEach(b=> b.onclick = ()=>act({action:b.dataset.act}));
+    t.querySelectorAll('[data-act]').forEach(b=> b.onclick = ()=>act({action:'house'}));
     t.querySelectorAll('[data-unit]').forEach(b=> b.onclick = ()=>act({action:'buyunit', i:b.dataset.unit}));
-    t.querySelectorAll('[data-plane]').forEach(b=> b.onclick = ()=>act({action:'buyplane', i:b.dataset.plane}));
   }
   else if (TAB === 'war') {
     t.innerHTML = `<div class="card"><pre>${s.war.join('\n')}</pre></div>`;

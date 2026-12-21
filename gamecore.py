@@ -291,6 +291,18 @@ def get_player(uid):
     p.setdefault("ally_marriage", None)
     p.setdefault("royal_cities", [])
     p.setdefault("last_baby", 0)
+    p.setdefault("houses", 0)
+    p.setdefault("civ", 0)
+    if not isinstance(p.get("army"), list):
+        p["army"] = []
+    # مهاجرت نیروهای قدیمی به فهرست ارتش
+    if p.get("units"):
+        for k, cnt in list(p["units"].items()):
+            for _ in range(int(cnt)):
+                p["army"].append([0, 0, 0])
+        p["units"] = {}
+    if p.get("planes"):
+        p["planes"] = {}
     return p
 
 def cdata(p):
@@ -385,9 +397,7 @@ def sources_income(p):
     return total
 
 def army_power(p):
-    u = sum((p.get("units") or {}).values()) * UNIT_POWER
-    pl = sum((p.get("planes") or {}).values()) * PLANE_POWER
-    base = u + pl + (5000 if p.get("barracks") else 0) + (10000 if p.get("airport") else 0)
+    base = sum(soldier_power(e) for e in (p.get("army") or []))
     return int(base * (1 + royal_pct(p) + marriage_pct(p)))
 
 def city_income(p):
@@ -457,17 +467,32 @@ def city_sources_text(p, ci):
 
 def army_text(p):
     lines = [f"⚔️ ارتش {p['country']} {flag(p)}", ""]
-    lines.append("پادگان: " + ("✅ ساخته شد" if p["barracks"] else "❌ ساخته نشده"))
-    if p["barracks"]:
-        for i, un in enumerate(unit_names(p)):
-            lines.append(f"  • {un}: {p['units'].get(str(i), 0)} عدد")
-    lines.append("فرودگاه: " + ("✅ ساخته شد" if p["airport"] else "❌ ساخته نشده"))
-    if p["airport"]:
-        for i, pl in enumerate(plane_names(p)):
-            lines.append(f"  • {pl}: {p['planes'].get(str(i), 0)} عدد")
-    lines += ["", f"قدرت کل: {army_power(p):,}",
+    army = p.get("army") or []
+    from collections import Counter
+    cnt = Counter((int(e[0]), int(e[1])) for e in army)
+    if not army:
+        lines.append("هنوز ارتشی نداری.")
+    else:
+        for t in range(4):
+            parts = []
+            for gr in range(3):
+                n = cnt.get((t, gr), 0)
+                if n:
+                    parts.append(f"{SOLDIER_GRADES[gr]}: {n}")
+            if parts:
+                lines.append(f"{SOLDIER_ICON[t]} {SOLDIER_TYPES[t]} ({sum(cnt.get((t, gr), 0) for gr in range(3))}) — "
+                             + "، ".join(parts))
+        lines.append("")
+        lines.append(f"🪖 مجموع سربازها: {len(army)}")
+        up = sum(1 for e in army if int(e[2]) >= MAX_UPGRADE)
+        lines.append(f"⏫ فول‌ارتقا: {up} | میانگین لول: {sum(int(e[2]) for e in army) / len(army):.1f}")
+    lines += ["",
+              f"🏘 مردم غیرنظامی (برای استخدام): {p.get('civ', 0)}",
+              f"🧑‍🤝‍🧑 کل مردم: {total_people(p)} — 🏠 خانه‌ها: {p.get('houses', 0)}",
+              f"⚔️ قدرت کل: {army_power(p):,}",
               f"💰 موجودی: {fmt(p['coins'])} سکه"]
     return "\n".join(lines)
+
 
 def war_text(p):
     lines = [f"🌍 سرزمین {p['country']} {flag(p)}", "",
@@ -495,6 +520,18 @@ def war_text(p):
     lines += ["", "برای حمله: روی پیام حریف ریپلای کن و بنویس «حمله»",
               "هرکس ارتش قوی‌تری داشته باشد برنده است و بخشی از سرزمین، پول و نیروهای بازنده را می‌برد."]
     return "\n".join(lines)
+
+def _decimate(p, div):
+    """بخشی از سربازهای بازنده را حذف می‌کند."""
+    army = p.get("army") or []
+    if not army:
+        return
+    n = max(1, len(army) // (div * 3))
+    for _ in range(n):
+        if army:
+            army.pop(_random.randrange(len(army)))
+    p["army"] = army
+
 
 def seize(loser, loser_uid, winner_uid):
     """یک بخش از بازنده را به برنده می‌دهد."""
@@ -567,14 +604,7 @@ def do_attack(att_uid, def_uid):
              f"قدرت {an}: {ap:,} | قدرت {dn}: {dp:,}",
              f"🏆 برنده: {w_name}", ""]
     # نیروها
-    for k in list(loser["units"]):
-        cnt = loser["units"][k]
-        if cnt > 0:
-            loser["units"][k] = max(0, cnt - max(1, cnt // 5))
-    for k in list(loser["planes"]):
-        cnt = loser["planes"][k]
-        if cnt > 0:
-            loser["planes"][k] = max(0, cnt - max(1, cnt // 10))
+    _decimate(loser, 5)
     # پول
     cut = int(loser["coins"] * 0.1)
     if cut > 0:
@@ -630,8 +660,8 @@ def _line_player(i, pl, by="income"):
     inc = city_income(pl)
     pw = army_power(pl)
     cities_n = len(pl.get("built", []))
-    units = sum((pl.get("units") or {}).values())
-    planes = sum((pl.get("planes") or {}).values())
+    units = len(pl.get("army") or [])
+    planes = 0
     parts = [f"{medal} {who} — {fl} {pl.get('country', '')}"]
     parts.append(f"💰 {fmt(pl.get('coins', 0))} سکه")
     parts.append(f"📈 {fmt(inc)} در ساعت")
@@ -859,10 +889,15 @@ def gen_people(p, force=False):
     if pool and not force:
         return pool
     pool = []
+    m_names, f_names = name_pools(p.get("country") or "ایران")
+    used = set()
     for ci in p.get("built", []):
         for _ in range(2):
             g = _random.choice(["m", "f"])
-            nm = _random.choice(MALE_NAMES if g == "m" else FEMALE_NAMES)
+            src = list(m_names if g == "m" else f_names)
+            _random.shuffle(src)
+            nm = next((x for x in src if x not in used), f"{src[0]} {_random.randint(2, 9)}")
+            used.add(nm)
             gr = grade_for_city(p, ci)
             lo, hi = GRADE_RANGE[gr]
             pool.append({"n": nm, "g": g, "job": _random.choice(JOBS), "grade": gr,
@@ -1076,11 +1111,213 @@ def do_coop_attack(a_uid, ally_uid, target_uid):
             owner_p["holds"].append(pr)
         lines.append("🚩 اشغال شد: " + "، ".join(
             parcel_name(pr["country"], pr["ci"], pr.get("vi", -1)) for pr in parcels))
-    for k in list(t["units"]):
-        cnt = t["units"][k]
-        if cnt > 0:
-            t["units"][k] = max(0, cnt - max(1, cnt // 4))
+    _decimate(t, 4)
     lines.append("")
     lines.append(f"🏆 {an} و {bn} پیروز شدند!")
     save_data()
     return "\n".join(lines)
+
+
+# ================= سیستم ارتش جدید =================
+SOLDIER_TYPES = ["سرباز", "اسب‌سوار", "تیرکمان‌دار", "نیزه‌دار"]
+SOLDIER_ICON = ["🪖", "🐎", "🏹", "🔱"]
+SOLDIER_POWER = [100, 250, 150, 200]
+SOLDIER_COST = [1_000_000, 2_500_000, 1_500_000, 2_000_000]
+SOLDIER_GRADES = ["ساده", "اعظم", "پادشاه"]
+SOLDIER_GMULT = [1.0, 1.6, 2.5]
+HOUSE_COST = 300_000
+MAX_UPGRADE = 5
+UPGRADE_STEP = 0.25
+
+ANCIENT_NAMES = {
+    "ایران": (["آرش", "کاوه", "رستم", "داریوش", "کوروش", "فریدون"],
+             ["آتوسا", "آرتمیس", "همای", "روشنک", "ناهید", "پری"]),
+    "ترکیه": (["ارطغرل", "عثمان", "اورخان", "آلب‌ارسلان", "تورگوت", "چاکا"],
+             ["خدیجه", "ماه‌پری", "گوکچه", "اسما", "الیف", "بانو"]),
+    "عراق": (["حمورابی", "نبوکدنصر", "آشوربانیپال", "سناخریب", "حارث", "مثنی"],
+            ["سمیرامیس", "زنوبیا", "شمی", "رابعه", "بثینه", "لبابه"]),
+    "عربستان": (["عبدالعزیز", "سعود", "فیصل", "طلال", "بندر", "ناصر"],
+              ["نوره", "هیفا", "لطیفه", "جواهر", "منیره", "عهود"]),
+    "امارات": (["زاید", "مکتوم", "راشد", "خلیفه", "سلطان", "حمدان"],
+              ["فاطمه", "موزا", "شمسه", "عالیه", "هند", "سلامه"]),
+    "مصر": (["رمسيس", "تحتمس", "احمس", "اخناتون", "سلیم", "ناصر"],
+            ["کلئوپاترا", "نفرتیتی", "حتشپسوت", "نیفرت", "شجرالدر", "ست‌الملی"]),
+    "روسیه": (["ایوان", "ولادیمیر", "پتر", "الکساندر", "بوریس", "یاروسلاو"],
+             ["اکاترینا", "اولگا", "آناستازیا", "ناتاشا", "الکساندرا", "ماریا"]),
+    "چین": (["تسین‌شی‌هوانگ", "لیو بانگ", "سون‌تزو", "گوان یو", "ژائو یون", "کائو کائو"],
+           ["وو زتیان", "سی شی", "میائو", "لان", "یان", "ژن"]),
+    "آمریکا": (["جورج", "آبراهام", "تئودور", "بنجامین", "توماس", "اندرو"],
+              ["مارتا", "آبیگیل", "هریت", "النور", "بتسی", "دولی"]),
+    "انگلیس": (["آرتور", "ادوارد", "هنری", "ریچارد", "ویلیام", "چارلز"],
+              ["الیزابت", "ویکتوریا", "آن", "گینور", "مارگارت", "جین"]),
+    "فرانسه": (["شارلمانی", "لوئی", "فیلیپ", "هنری", "فرانسوا", "ناپلئون"],
+              ["ژان دارک", "ماری", "آدلاید", "ایزابلا", "کاترین", "ژوزفین"]),
+    "آلمان": (["فردریک", "اتو", "کنراد", "هاینریش", "لودویگ", "ویلهلم"],
+             ["برونهیلد", "ماتیلدا", "آدلهاید", "گرترود", "السا", "لیزه"]),
+    "ایتالیا": (["سزار", "آگوستوس", "لئوناردو", "دانته", "گالیله", "مارکو"],
+               ["لوکرتسیا", "کاترینا", "بئاتریس", "ایزابلا", "رناتا", "فرانچسکا"]),
+    "اسپانیا": (["آلفونسو", "کارلوس", "فیلیپه", "رودریگو", "فرناندو", "ژاور"],
+               ["ایزابلا", "کاتالینا", "خیمنا", "الئونور", "ماریا", "دولورس"]),
+    "ژاپن": (["اودا نوبوناگا", "توکوگاوا ایهیاسو", "میناموتو", "تامورا", "هیدیوشی", "سوگا"],
+            ["توموئه", "هیمهکو", "میتسو", "آکیکو", "یوکی", "ساکورا"]),
+    "کره جنوبی": (["تهجو", "وانگ‌گون", "یی سون شین", "سجونگ", "گیون", "هارو"],
+                ["میونگسونگ", "سونهوا", "جین", "یونا", "هایئون", "سو"]),
+    "هند": (["آشوکا", "چاندراگوپتا", "اکبر", "رانا", "شیواجی", "کریشنا"],
+            ["لاکشمی‌بای", "رانی", "میرا", "پادمینی", "سیتا", "دروپادی"]),
+    "پاکستان": (["بابر", "اکبر", "جهانگیر", "خان", "شیر", "بیدار"],
+               ["راضیه", "فاطمه", "زبیده", "نور", "آمنه", "سلمی"]),
+    "افغانستان": (["احمدشاه", "ظاهر", "نادر", "شیر", "زمان", "بارکزی"],
+                 ["زرغونه", "ملالی", "نازو", "گل", "بی‌بی", "آمنه"]),
+    "آذربایجان": (["بابک", "نظامی", "شاه اسماعیل", "تیمور", "رستم", "جاوید"],
+                 ["مهرنوش", "لیلی", "شمس", "آیدان", "نرگس", "گوهر"]),
+    "سوریه": (["صلاح‌الدین", "نورالدین", "زنکی", "معاویه", "خالد", "سیف"],
+             ["زنوبیا", "شجرالدر", "ماریا", "رنا", "لیلی", "هبه"]),
+    "قطر": (["جاسم", "محمد", "خلیفه", "حمد", "تمیم", "عبدالله"],
+            ["موزا", "نوره", "شیخه", "عائشه", "لولوه", "مها"]),
+    "برزیل": (["پدرو", "خوزه", "تیرادنتیس", "گتولیو", "لوئیز", "دوم"],
+             ["ماریا", "لئوپولدینا", "ایزابل", "کارمن", "روزا", "کلارا"]),
+    "آرژانتین": (["خوزه", "مانوئل", "برناردینو", "خوان", "دومینگو", "مارتین"],
+                ["اوا", "ایزابل", "خوانا", "ماریا", "کارمن", "روزاریو"]),
+    "استرالیا": (["آرتور", "ادوارد", "جان", "نیکلاس", "ویلیام", "لاچلان"],
+                ["کاترین", "الیزابت", "میلدرد", "آدلاید", "ماتیلدا", "جسی"]),
+    "کانادا": (["جان", "جورج", "آلبرت", "پیر", "لوئی", "ویلیام"],
+              ["لورا", "مارگارت", "آدلاید", "مری", "ژان", "هلن"]),
+    "اوکراین": (["ولودیمیر", "یاروسلاو", "ایوان", "بوگدان", "تاراس", "اولگ"],
+               ["اولگا", "آنا", "یاروسلاونا", "لسیا", "کاترینا", "ماریا"]),
+    "اندونزی": (["رادن", "سودارما", "گاجا مادا", "باسوکی", "آگونگ", "هارمن"],
+               ["کارتینی", "دوی", "سیتا", "راتو", "کوتای", "ایندرا"]),
+    "مالزی": (["سلطان", "تونکو", "راجا", "هانگ", "توه", "مگات"],
+             ["مهر", "سیته", "نور", "زبیده", "فاطمه", "آیو"]),
+    "مراکش": (["یوسف", "ادریس", "احمد", "محمد", "موسی", "علی"],
+             ["فاطمه", "زینب", "مریم", "خدیجه", "عایشه", "سعادت"]),
+    "یونان": (["لئونیداس", "آلکساندر", "پریکلس", "ادیسه", "هرکول", "آگاممنون"],
+             ["هلن", "آتنا", "پنه‌لوپه", "مدیا", "الکترا", "کاساندرا"]),
+}
+
+
+def name_pools(country):
+    return ANCIENT_NAMES.get(country) or ANCIENT_NAMES["ایران"]
+
+
+def person_name(p, idx, gender=None):
+    """نام کهن بر اساس کشور؛ idx شمارهٔ فرد در سرزمین."""
+    m, f = name_pools(p.get("country") or "ایران")
+    pool = m if gender == "m" else (f if gender == "f" else (m if idx % 2 == 0 else f))
+    base = pool[(idx // 2) % len(pool)] if gender is None else pool[idx % len(pool)]
+    n = (idx // (2 * len(pool))) + 1 if gender is None else (idx // len(pool)) + 1
+    return base if n == 1 else f"{base} {n}"
+
+
+def soldier_power(e):
+    t, g, l = int(e[0]), int(e[1]), int(e[2])
+    return int(SOLDIER_POWER[t % 4] * SOLDIER_GMULT[min(g, 2)] * (1 + UPGRADE_STEP * l))
+
+
+def soldier_label(e):
+    t, g, l = int(e[0]), int(e[1]), int(e[2])
+    return f"{SOLDIER_ICON[t % 4]} {SOLDIER_TYPES[t % 4]} {SOLDIER_GRADES[min(g, 2)]} — لول {l}"
+
+
+def total_people(p):
+    return p.get("civ", 0) + len(p.get("army") or [])
+
+
+def roll_grade(p):
+    """درجهٔ سرباز بر اساس خوبی کشور."""
+    q = int(p.get("satisfaction", 0) // 40) + len(p.get("built", [])) // 3 + min(3, p.get("houses", 0) // 50)
+    r = _random.random()
+    if r < 0.05 + q * 0.02:
+        return 2
+    if r < 0.30 + q * 0.04:
+        return 1
+    return 0
+
+
+def build_house(p):
+    if p["coins"] < HOUSE_COST:
+        return f"پول کافی نداری! هر خانه {fmt(HOUSE_COST)}"
+    p["coins"] -= HOUSE_COST
+    p["spent"] += HOUSE_COST
+    p["houses"] = p.get("houses", 0) + 1
+    p["pop"] = p.get("pop", 0) + 4
+    k = _random.randint(1, 3)
+    new_soldiers = []
+    for _ in range(k):
+        t = _random.choices(range(4), weights=[5, 2, 3, 3])[0]
+        g = roll_grade(p)
+        p.setdefault("army", []).append([t, g, 0])
+        new_soldiers.append(f"{SOLDIER_TYPES[t]} {SOLDIER_GRADES[g]}")
+    p["civ"] = p.get("civ", 0) + (4 - k)
+    msg = (f"🏠 خانه ساخته شد! +۴ نفر به مردم اضافه شد\n"
+           f"🪖 از این ۴ نفر {k} نفر سرباز شدن: " + "، ".join(new_soldiers) +
+           f"\n🏘 مردم غیرنظامی: {p['civ']}")
+    return msg
+
+
+def recruit_soldier(p, t):
+    t = int(t)
+    if p.get("civ", 0) < 1:
+        return "مردم غیرنظامی نداری — اول خانه بساز."
+    cost = SOLDIER_COST[t]
+    if p["coins"] < cost:
+        return f"پول کافی نداری ({fmt(cost)})"
+    p["coins"] -= cost
+    p["spent"] += cost
+    p["civ"] -= 1
+    g = roll_grade(p)
+    p["army"].append([t, g, 0])
+    return f"✅ {SOLDIER_TYPES[t]} {SOLDIER_GRADES[g]} به ارتش پیوست (+{soldier_power([t, g, 0])} قدرت)"
+
+
+def upgrade_cost(e):
+    t, g, l = int(e[0]), int(e[1]), int(e[2])
+    return int(SOLDIER_COST[t] * (0.4 + 0.3 * l))
+
+
+def upgrade_soldier(p, idx):
+    army = p.get("army") or []
+    if idx < 0 or idx >= len(army):
+        return "پیدا نشد."
+    e = army[idx]
+    if int(e[2]) >= MAX_UPGRADE:
+        return "این سرباز به بالاترین سطح (۵) رسیده."
+    c = upgrade_cost(e)
+    if p["coins"] < c:
+        return f"پول کافی نداری ({fmt(c)})"
+    p["coins"] -= c
+    p["spent"] += c
+    e[2] = int(e[2]) + 1
+    return f"⬆️ {soldier_label(e)} ارتقا یافت — قدرت {soldier_power(e)}"
+
+
+def dismiss_soldier(p, idx):
+    army = p.get("army") or []
+    if idx < 0 or idx >= len(army):
+        return "پیدا نشد."
+    lab = soldier_label(army[idx])
+    army.pop(idx)
+    p["civ"] = p.get("civ", 0) + 1
+    return f"❌ {lab} از ارتش اخراج شد و به مردم عادی پیوست."
+
+
+def roster_page(p, page, size=20):
+    """فهرست مردم سرزمین: [(index, name, is_soldier, label)]"""
+    total = total_people(p)
+    pages = max(1, (total + size - 1) // size)
+    page = max(0, min(page, pages - 1))
+    army = p.get("army") or []
+    out = []
+    start = page * size
+    for idx in range(start, min(total, start + size)):
+        if idx < len(army):
+            out.append((idx, person_name(p, idx), True, soldier_label(army[idx])))
+        else:
+            out.append((idx, person_name(p, idx), False, "🏠 غیرنظامی"))
+    return out, page, pages, total
+
+
+def roster_text(p):
+    return (f"🧑‍🤝‍🧑 مردم سرزمین: {total_people(p)} نفر\n"
+            f"🏠 خانه‌ها: {p.get('houses', 0)}\n"
+            f"🪖 سربازها: {len(p.get('army') or [])} | 🏘 غیرنظامی: {p.get('civ', 0)}\n"
+            f"⚔️ قدرت ارتش: {army_power(p):,}")

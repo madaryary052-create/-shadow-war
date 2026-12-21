@@ -54,14 +54,13 @@ def state(uid):
                                          else G.fmt(G.source_cost(G.source_level(p, ci, si)))}
                                for si in range(2)]}
                     for ci in p["built"]],
-        "army": {"barracks": p["barracks"], "airport": p["airport"],
-                 "units": [{"i": i, "name": n, "n": p["units"].get(str(i), 0)}
-                           for i, n in enumerate(G.unit_names(p))],
-                 "planes": [{"i": i, "name": n, "n": p["planes"].get(str(i), 0)}
-                            for i, n in enumerate(G.plane_names(p))],
-                 "unitCostF": G.fmt(G.UNIT_COST), "planeCostF": G.fmt(G.PLANE_COST),
-                 "barracksCostF": G.fmt(G.BARRACKS_COST),
-                 "airportCostF": G.fmt(G.AIRPORT_COST)},
+        "army": {"civ": p.get("civ", 0), "houses": p.get("houses", 0),
+                 "houseCostF": G.fmt(G.HOUSE_COST),
+                 "total": len(p.get("army") or []),
+                 "types": [{"t": t, "name": G.SOLDIER_TYPES[t], "icon": G.SOLDIER_ICON[t],
+                            "costF": G.fmt(G.SOLDIER_COST[t]),
+                            "n": sum(1 for e in (p.get("army") or []) if int(e[0]) == t)}
+                           for t in range(4)]},
         "map": G.map_data(p),
         "ally": (lambda al: {
             "owner": al.get("owner") or "بدون نام",
@@ -182,51 +181,11 @@ def act(uid, data):
         got, spent = G.buy_all(p)
         msg = f"🛒 {G.fmt(spent)} خرج شد" if spent else "چیزی نشد خرید"
 
-    elif a == "barracks":
-        if p["barracks"]:
-            msg = "پادگان ساخته شد"
-        elif p["coins"] < G.BARRACKS_COST:
-            msg = "پول کافی نداری"
-        else:
-            p["coins"] -= G.BARRACKS_COST
-            p["spent"] += G.BARRACKS_COST
-            p["barracks"] = True
-            msg = "✅ پادگان ساخته شد"
-
-    elif a == "airport":
-        if p["airport"]:
-            msg = "فرودگاه ساخته شد"
-        elif p["coins"] < G.AIRPORT_COST:
-            msg = "پول کافی نداری"
-        else:
-            p["coins"] -= G.AIRPORT_COST
-            p["spent"] += G.AIRPORT_COST
-            p["airport"] = True
-            msg = "✅ فرودگاه ساخته شد"
+    elif a == "house":
+        msg = G.build_house(p)
 
     elif a == "buyunit":
-        i = str(data["i"])
-        if not p["barracks"]:
-            msg = "اول پادگان بساز"
-        elif p["coins"] < G.UNIT_COST:
-            msg = "پول کافی نداری"
-        else:
-            p["coins"] -= G.UNIT_COST
-            p["spent"] += G.UNIT_COST
-            p["units"][i] = p["units"].get(i, 0) + 1
-            msg = f"✅ {G.unit_names(p)[int(i)]} خریدی"
-
-    elif a == "buyplane":
-        i = str(data["i"])
-        if not p["airport"]:
-            msg = "اول فرودگاه بساز"
-        elif p["coins"] < G.PLANE_COST:
-            msg = "پول کافی نداری"
-        else:
-            p["coins"] -= G.PLANE_COST
-            p["spent"] += G.PLANE_COST
-            p["planes"][i] = p["planes"].get(i, 0) + 1
-            msg = f"✅ {G.plane_names(p)[int(i)]} خریدی"
+        msg = G.recruit_soldier(p, int(data["i"]))
 
     elif a == "settax":
         t = int(data["t"])

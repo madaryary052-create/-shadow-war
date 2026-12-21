@@ -142,6 +142,8 @@ def main_kb(private=False, is_owner=False):
          InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
         [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
          InlineKeyboardButton("🤝 اتحاد", callback_data="ally")],
+        [InlineKeyboardButton("🏠 ساخت خانه", callback_data="house"),
+         InlineKeyboardButton("🪖 مردم ارتش", callback_data="roster")],
         [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
          InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
         [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
@@ -169,6 +171,8 @@ def _old_main_kb():
          InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
         [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
          InlineKeyboardButton("🤝 اتحاد", callback_data="ally")],
+        [InlineKeyboardButton("🏠 ساخت خانه", callback_data="house"),
+         InlineKeyboardButton("🪖 مردم ارتش", callback_data="roster")],
         [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
          InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
         [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
@@ -245,20 +249,11 @@ def city_sources_kb(p, ci):
 
 def army_kb(p):
     rows = []
-    if p["barracks"]:
-        for i, un in enumerate(unit_names(p)):
-            rows.append([InlineKeyboardButton(
-                f"➕ {un} — {fmt(UNIT_COST)}", callback_data=f"buyunit:{i}")])
-    else:
+    for t in range(4):
         rows.append([InlineKeyboardButton(
-            f"🏗 ساخت پادگان — {fmt(BARRACKS_COST)}", callback_data="buildbarracks")])
-    if p["airport"]:
-        for i, pl in enumerate(plane_names(p)):
-            rows.append([InlineKeyboardButton(
-                f"✈️ {pl} — {fmt(PLANE_COST)}", callback_data=f"buyplane:{i}")])
-    else:
-        rows.append([InlineKeyboardButton(
-            f"🛫 ساخت فرودگاه — {fmt(AIRPORT_COST)}", callback_data="buildairport")])
+            f"{SOLDIER_ICON[t]} {SOLDIER_TYPES[t]} — {fmt(SOLDIER_COST[t])}",
+            callback_data=f"buyunit:{t}")])
+    rows.append([InlineKeyboardButton("🧑‍🤝‍🧑 مردم ارتش", callback_data="roster")])
     rows.append([InlineKeyboardButton("🏆 برترین‌های ارتش", callback_data="toparmy")])
     rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
     return InlineKeyboardMarkup(rows)
@@ -552,39 +547,92 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if d.startswith("buyunit:"):
-        i = d.split(":")[1]
-        un = unit_names(p)[int(i)]
-        if not p["barracks"]:
-            await show(q, army_text(p), army_kb(p))
-            return
-        if p["coins"] < UNIT_COST:
-            await show(q, f"پول کافی نداری!\n{un}: {fmt(UNIT_COST)}\n"
-                           f"موجودی: {fmt(p['coins'])}", army_kb(p))
-            save_data()
-            return
-        p["coins"] -= UNIT_COST
-        p["spent"] += UNIT_COST
-        p["units"][i] = p["units"].get(i, 0) + 1
+        t = int(d.split(":")[1])
+        msg = recruit_soldier(p, t)
         save_data()
-        await show(q, f"✅ یک {un} خریدی! (+{UNIT_POWER} قدرت)\n\n" + army_text(p), army_kb(p))
+        await q.answer(msg, show_alert=True)
+        await show(q, army_text(p), army_kb(p))
         return
 
-    if d.startswith("buyplane:"):
-        i = d.split(":")[1]
-        pl = plane_names(p)[int(i)]
-        if not p["airport"]:
-            await show(q, army_text(p), army_kb(p))
-            return
-        if p["coins"] < PLANE_COST:
-            await show(q, f"پول کافی نداری!\n{pl}: {fmt(PLANE_COST)}\n"
-                           f"موجودی: {fmt(p['coins'])}", army_kb(p))
-            save_data()
-            return
-        p["coins"] -= PLANE_COST
-        p["spent"] += PLANE_COST
-        p["planes"][i] = p["planes"].get(i, 0) + 1
+    if d == "house":
+        msg = build_house(p)
         save_data()
-        await show(q, f"✅ یک {pl} خریدی! (+{PLANE_POWER} قدرت)\n\n" + army_text(p), army_kb(p))
+        await q.answer(msg, show_alert=True)
+        await show(q, army_text(p), army_kb(p))
+        return
+
+    if d == "roster" or d.startswith("roster:p:"):
+        page = int(d.split(":")[2]) if d.startswith("roster:p:") else 0
+        rows_, page, pages, total = roster_page(p, page)
+        kb = []
+        row = []
+        for idx, nm, is_s, lab in rows_:
+            row.append(InlineKeyboardButton(("🪖 " if is_s else "🏠 ") + nm,
+                                            callback_data=f"ros:v:{idx}"))
+            if len(row) == 2:
+                kb.append(row); row = []
+        if row:
+            kb.append(row)
+        nav = []
+        if page > 0:
+            nav.append(InlineKeyboardButton("⬅️ قبلی", callback_data=f"roster:p:{page - 1}"))
+        if page < pages - 1:
+            nav.append(InlineKeyboardButton("بعدی ➡️", callback_data=f"roster:p:{page + 1}"))
+        if nav:
+            kb.append(nav)
+        kb.append([InlineKeyboardButton("بازگشت", callback_data="army")])
+        await show(q, roster_text(p) + f"\nصفحهٔ {page + 1} از {pages}", InlineKeyboardMarkup(kb))
+        return
+
+    if d.startswith("ros:v:") or d.startswith("ros:up:") or d.startswith("ros:kick:") or d.startswith("ros:mk:"):
+        parts = d.split(":")
+        idx = int(parts[2])
+        army = p.get("army") or []
+        if parts[1] == "v":
+            if idx < len(army):
+                e = army[idx]
+                nm = person_name(p, idx)
+                txt = (f"🪖 {nm}\n{soldier_label(e)}\n"
+                       f"قدرت: {soldier_power(e)}\n"
+                       f"هزینهٔ ارتقا: {'MAX (۵)' if int(e[2]) >= MAX_UPGRADE else fmt(upgrade_cost(e))}")
+                kb = InlineKeyboardMarkup([
+                    [InlineKeyboardButton("⬆️ ارتقا (تا ۵)", callback_data=f"ros:up:{idx}")],
+                    [InlineKeyboardButton("❌ اخراج از ارتش", callback_data=f"ros:kick:{idx}")],
+                    [InlineKeyboardButton("⬅️ برگشت", callback_data="roster")]])
+                await show(q, txt, kb)
+            else:
+                nm = person_name(p, idx)
+                kb = InlineKeyboardMarkup([
+                    [InlineKeyboardButton(f"{SOLDIER_ICON[t]} {SOLDIER_TYPES[t]} ({fmt(SOLDIER_COST[t])})",
+                                          callback_data=f"ros:mk:{idx}:{t}")] for t in range(4)] +
+                    [[InlineKeyboardButton("⬅️ برگشت", callback_data="roster")]])
+                await show(q, f"🏠 {nm}\nغیرنظامی — می‌تونی سربازش کنی:", kb)
+        elif parts[1] == "up":
+            msg = upgrade_soldier(p, idx)
+            save_data()
+            await q.answer(msg, show_alert=True)
+            await show(q, army_text(p), army_kb(p))
+        elif parts[1] == "kick":
+            msg = dismiss_soldier(p, idx)
+            save_data()
+            await q.answer(msg, show_alert=True)
+            await show(q, army_text(p), army_kb(p))
+        elif parts[1] == "mk":
+            t = int(parts[3])
+            if idx < len(army):
+                await q.answer("این نفر از قبل سربازه", show_alert=True)
+                return
+            if p["coins"] < SOLDIER_COST[t]:
+                await q.answer(f"پول کافی نداری ({fmt(SOLDIER_COST[t])})", show_alert=True)
+                return
+            p["coins"] -= SOLDIER_COST[t]
+            p["spent"] += SOLDIER_COST[t]
+            p["civ"] = max(0, p.get("civ", 0) - 1)
+            g = roll_grade(p)
+            army.append([t, g, 0])
+            save_data()
+            await q.answer(f"✅ {SOLDIER_TYPES[t]} {SOLDIER_GRADES[g]} شد", show_alert=True)
+            await show(q, army_text(p), army_kb(p))
         return
 
     if d == "war":
@@ -651,15 +699,35 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not src or src.get("ally"):
                 await q.answer("این درخواست دیگه معتبر نیست", show_alert=True)
                 return
-            p["ally"] = from_uid
-            src["ally"] = str(uid)
+            info = _pair_info(src, src.get("owner") or "درخواست‌دهنده", p, p.get("owner") or "تو")
+            await q.edit_message_text(
+                f"✅ قبول کردی — منتظر تأیید نهایی طرف مقابل\n\n{info}")
+            kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ تأیید نهایی اتحاد", callback_data=f"ally:fin:{uid}")]])
+            try:
+                await context.bot.send_message(
+                    chat_id=int(from_uid),
+                    text=f"✅ {p.get('owner') or 'طرف مقابل'} درخواست اتحاد را قبول کرد\n\n{info}",
+                    reply_markup=kb2)
+            except Exception:
+                pass
+        elif parts[1] == "fin":
+            to_uid = parts[2]
+            other = peek_player(to_uid)
+            if not other:
+                await q.answer("این درخواست معتبر نیست", show_alert=True)
+                return
+            if p.get("ally") or other.get("ally"):
+                await q.answer("یکی از طرفین هم‌پیمان داره", show_alert=True)
+                return
+            p["ally"] = str(to_uid)
+            other["ally"] = str(uid)
             save_data()
             await q.answer("✅ اتحاد برقرار شد", show_alert=True)
             await show(q, ally_text(p), ally_kb(p))
             try:
                 await context.bot.send_message(
-                    chat_id=int(from_uid),
-                    text=f"✅ {p.get('owner') or 'هم‌پیمانت'} اتحاد رو قبول کرد!")
+                    chat_id=int(to_uid),
+                    text=f"🤝 اتحاد با {p.get('owner') or 'طرف مقابل'} برقرار شد!")
             except Exception:
                 pass
         elif parts[1] == "no":
@@ -956,8 +1024,16 @@ def ally_kb(p):
     return InlineKeyboardMarkup(rows)
 
 
+def _pair_info(pa, na, pb, nb):
+    return (f"📜 اطلاعات دو طرف:\n"
+            f"• {na} — {pa.get('country')} {WORLD.get(pa.get('country') or '', {}).get('f', '')}\n"
+            f"  💰 {fmt(pa.get('coins', 0))} | 📈 {fmt(city_income(pa))} | ⚔️ {army_power(pa):,} | 🏙 {len(pa.get('built', []))} شهر\n"
+            f"• {nb} — {pb.get('country')} {WORLD.get(pb.get('country') or '', {}).get('f', '')}\n"
+            f"  💰 {fmt(pb.get('coins', 0))} | 📈 {fmt(city_income(pb))} | ⚔️ {army_power(pb):,} | 🏙 {len(pb.get('built', []))} شهر")
+
+
 async def ally_reply_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """ریپلای با «اتحاد» → درخواست اتحاد"""
+    """ریپلای با «اتحاد» → نمایش اطلاعات هر دو به هر دو، سپس تأیید هر دو"""
     uid = update.effective_user.id
     msg = update.message
     if not msg.reply_to_message or not msg.reply_to_message.from_user:
@@ -980,15 +1056,17 @@ async def ally_reply_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text("تو از قبل هم‌پیمان داری. اول اتحاد فعلی رو لغو کن.")
         return
     nm = update.effective_user.first_name or "یک کشور"
+    tn = target.first_name or "کاربر"
+    info = _pair_info(p, nm, t, tn)
     kb = InlineKeyboardMarkup([[
         InlineKeyboardButton("✅ قبول اتحاد", callback_data=f"ally:ok:{uid}"),
         InlineKeyboardButton("❌ رد", callback_data=f"ally:no:{uid}")]])
     try:
         await context.bot.send_message(
             chat_id=target.id,
-            text=f"🤝 {nm} ({p['country']}) به تو درخواست اتحاد داد:",
+            text=f"🤝 {nm} به تو درخواست اتحاد داد\n\n{info}",
             reply_markup=kb)
-        await msg.reply_text("درخواست اتحاد فرستاده شد ✅")
+        await msg.reply_text(f"درخواست اتحاد فرستاده شد ✅\n\n{info}")
     except Exception:
         await msg.reply_text("نتونستم بهش پیام بدم — اول باید ربات رو استارت کرده باشه.")
 
