@@ -145,8 +145,10 @@ function mapHtml(m, title){
     const c = n.c, isCap = n.i === 0 && !c.royal && !c.hold;
     const rad = c.royal ? 15 : (c.hold ? 12 : (c.area >= 12000 ? 14 : (c.area >= 5000 ? 11 : 9)));
     const fill = c.royal ? '#f3c545' : (c.hold ? '#c0392b' : '#8b2f2f');
-    marks += `<g>
+    marks += `<g filter="url(#pin)">
+      <ellipse cx="${n.x.toFixed(1)}" cy="${(n.y+rad*0.75).toFixed(1)}" rx="${rad*1.05}" ry="${(rad*0.4).toFixed(1)}" fill="#000" opacity=".28"/>
       <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${rad}" fill="${fill}" stroke="#3a2a12" stroke-width="2"/>
+      <ellipse cx="${(n.x-rad*0.3).toFixed(1)}" cy="${(n.y-rad*0.35).toFixed(1)}" rx="${(rad*0.45).toFixed(1)}" ry="${(rad*0.3).toFixed(1)}" fill="#fff" opacity=".35"/>
       <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${rad-4}" fill="none" stroke="#ffe6a8" stroke-width="1.2" opacity=".8"/>
       ${isCap ? `<text x="${n.x.toFixed(1)}" y="${(n.y-20).toFixed(1)}" text-anchor="middle" font-size="13">👑</text>` : ''}
       ${c.royal ? `<text x="${n.x.toFixed(1)}" y="${(n.y+4).toFixed(1)}" text-anchor="middle" font-size="13">👑</text>` : ''}
@@ -170,22 +172,32 @@ function mapHtml(m, title){
       <radialGradient id="land" cx="50%" cy="45%" r="70%">
         <stop offset="0%" stop-color="#e6d3a8"/><stop offset="100%" stop-color="#c9b184"/>
       </radialGradient>
-      <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/>
-        <feColorMatrix in="n" type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.10"/></feComponentTransfer>
+      <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" result="n"/>
+        <feColorMatrix in="n" type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.14"/></feComponentTransfer>
         <feComposite in2="SourceGraphic" operator="over"/></filter>
-      <filter id="soft"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity=".35"/></filter>
+      <filter id="soft"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".45"/></filter>
+      <filter id="pin"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".5"/></filter>
+      <radialGradient id="vig" cx="50%" cy="50%" r="75%">
+        <stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".35"/>
+      </radialGradient>
     </defs>
     <rect width="${W}" height="${H}" fill="url(#sea)"/>
+    <g stroke="#dff0f4" stroke-width="1.2" fill="none" opacity=".22">
+      ${Array.from({length:6},(_,i)=>`<path d="M 0 ${30+i*70} q 30 -10 60 0 t 60 0 t 60 0 t 60 0 t 60 0 t 60 0"/>`).join('')}
+    </g>
     <g filter="url(#grain)"><rect width="${W}" height="${H}" fill="none"/></g>
     <g stroke="#3b5560" stroke-width="1" opacity=".25">
       ${Array.from({length:7},(_,i)=>`<line x1="0" y1="${(i+1)*H/8}" x2="${W}" y2="${(i+1)*H/8}"/>`).join('')}
       ${Array.from({length:6},(_,i)=>`<line x1="${(i+1)*W/7}" y1="0" x2="${(i+1)*W/7}" y2="${H}"/>`).join('')}
     </g>
     ${islands}
-    <path d="${land}" fill="#5c4a2b" transform="translate(0,14)" opacity=".55"/>
-    <path d="${land}" fill="#8a7346" transform="translate(0,8)" opacity=".85"/>
+    <path d="${land}" fill="#3d3018" transform="translate(0,22)" opacity=".35"/>
+    <path d="${land}" fill="#5c4a2b" transform="translate(0,15)" opacity=".6"/>
+    <path d="${land}" fill="#7d6638" transform="translate(0,10)" opacity=".85"/>
+    <path d="${land}" fill="#9c8450" transform="translate(0,5)" opacity=".95"/>
     <path d="${land}" fill="url(#land)" stroke="#6e5630" stroke-width="2.6" filter="url(#soft)"/>
-    <path d="${land}" fill="none" stroke="#fbf0d0" stroke-width="1.4" opacity=".75"/>
+    <path d="${land}" fill="none" stroke="#fbf0d0" stroke-width="1.6" opacity=".8"/>
+    <path d="${land}" fill="none" stroke="#fff7e0" stroke-width="0.8" opacity=".5" transform="translate(-1,-1)"/>
     ${mountains}${trees}${roads}${marks}
     <g transform="translate(38,${H-56})" opacity=".85">
       <circle r="16" fill="#efe2c0" stroke="#6e5630" stroke-width="1.5"/>
@@ -193,7 +205,8 @@ function mapHtml(m, title){
       <path d="M -13 0 L 0 -5 L 13 0 L 0 5 Z" fill="#3f5a44"/>
       <text y="-20" text-anchor="middle" font-size="9" fill="#2b1f0c" font-weight="700">N</text>
     </g>
-    <text x="${W-14}" y="${H-14}" text-anchor="end" font-size="10" fill="#26414a" opacity=".7">Shadow Empire War</text>
+    <rect width="${W}" height="${H}" fill="url(#vig)" pointer-events="none"/>
+    <text x="${W-14}" y="${H-14}" text-anchor="end" font-size="10" fill="#e8f4f7" opacity=".6">Shadow Empire War</text>
   </svg>`;
   return `<div class="card mapcard"><h3>🗺 ${title}</h3><div class="mapframe">${svg}</div></div>`;
 }
@@ -220,7 +233,8 @@ function worldMapHtml(list, myUid){
     const mine = p.uid === String(myUid);
     const sel = SELECTED === p.uid;
     const size = 13 + Math.min(8, Math.log2(Math.max(1,p.power)+1));
-    marks += `<g data-uid="${p.uid}">
+    marks += `<g data-uid="${p.uid}" filter="url(#soft2)">
+      <ellipse cx="${x.toFixed(1)}" cy="${(y+size*1.15).toFixed(1)}" rx="${(size*1.2).toFixed(1)}" ry="${(size*0.4).toFixed(1)}" fill="#000" opacity=".3"/>
       ${sel?`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${size+9}" fill="none" stroke="#ffd66e" stroke-width="3" opacity=".9"/>`:''}
       <rect x="${(x-size*0.8).toFixed(1)}" y="${(y-size*0.6).toFixed(1)}" width="${(size*1.6).toFixed(1)}" height="${(size*1.3).toFixed(1)}" rx="3"
         fill="${mine?'#3a6ea5':'#8b2f2f'}" stroke="#2a1c08" stroke-width="2"/>
@@ -234,17 +248,24 @@ function worldMapHtml(list, myUid){
     <defs>
       <radialGradient id="sea2" cx="50%" cy="40%" r="80%"><stop offset="0%" stop-color="#a7c8d1"/><stop offset="100%" stop-color="#557d8a"/></radialGradient>
       <radialGradient id="land2" cx="50%" cy="45%" r="70%"><stop offset="0%" stop-color="#e8d6ac"/><stop offset="100%" stop-color="#c2a878"/></radialGradient>
-      <filter id="soft2"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".35"/></filter>
+      <filter id="soft2"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".45"/></filter>
+      <radialGradient id="vig2" cx="50%" cy="50%" r="75%">
+        <stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".35"/>
+      </radialGradient>
     </defs>
     <rect width="${W}" height="${H}" fill="url(#sea2)"/>
     <g stroke="#3b5560" stroke-width="1" opacity=".22">
       ${Array.from({length:8},(_,i)=>`<line x1="0" y1="${(i+1)*H/9}" x2="${W}" y2="${(i+1)*H/9}"/>`).join('')}
       ${Array.from({length:7},(_,i)=>`<line x1="${(i+1)*W/8}" y1="0" x2="${(i+1)*W/8}" y2="${H}"/>`).join('')}
     </g>
-    <path d="${land}" fill="#5c4a2b" transform="translate(0,16)" opacity=".5"/>
-    <path d="${land}" fill="#8a7346" transform="translate(0,9)" opacity=".85"/>
+    <path d="${land}" fill="#3d3018" transform="translate(0,24)" opacity=".35"/>
+    <path d="${land}" fill="#5c4a2b" transform="translate(0,17)" opacity=".6"/>
+    <path d="${land}" fill="#7d6638" transform="translate(0,11)" opacity=".85"/>
+    <path d="${land}" fill="#9c8450" transform="translate(0,5)" opacity=".95"/>
     <path d="${land}" fill="url(#land2)" stroke="#6e5630" stroke-width="3" filter="url(#soft2)"/>
+    <path d="${land}" fill="none" stroke="#fbf0d0" stroke-width="1.6" opacity=".8"/>
     ${trees}${marks}
+    <rect width="${W}" height="${H}" fill="url(#vig2)" pointer-events="none"/>
   </svg>`;
   let sel = null;
   if (SELECTED) sel = (list||[]).find(x => x.uid === SELECTED);
