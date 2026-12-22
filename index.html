@@ -95,178 +95,56 @@ function mapHtml(m, title){
   if (!m) return '';
   const cs = (m.cities || []), vs = (m.villages || []), hs = (m.holds || []), rs = (m.royal || []);
   if (!cs.length && !hs.length && !rs.length) return `<div class="card muted">هنوز چیزی نساختی</div>`;
-  const W = 360, H = 470;
-  const rnd = seededRand(title + cs.length + hs.length);
-  // landmass blob
-  const N = 16, pts = [];
-  const cx = W/2, cy = H/2 + 10;
-  for (let i=0;i<N;i++){
-    const a = (i/N) * Math.PI*2;
-    const r = 118 + rnd()*38;
-    pts.push([cx + Math.cos(a)*r*0.86, cy + Math.sin(a)*r*1.05]);
-  }
-  const land = smoothPath(pts);
-  // island blobs
-  let islands = '';
-  for (let k=0;k<3;k++){
-    const ix = 40 + rnd()*(W-80), iy = 60 + rnd()*(H-120), ir = 8 + rnd()*12;
-    const ip = [];
-    for (let i=0;i<8;i++){ const a=(i/8)*Math.PI*2; const rr = ir*(0.7+rnd()*0.6); ip.push([ix+Math.cos(a)*rr, iy+Math.sin(a)*rr]); }
-    islands += `<path d="${smoothPath(ip)}" fill="#cbb98d" stroke="#8a7648" stroke-width="1.2" opacity=".85"/>`;
-  }
-  // city positions on a ring + center
   const nodes = [];
+  const n = Math.max(1, cs.length);
   cs.forEach((c, i) => {
-    const a = (i / Math.max(1, cs.length)) * Math.PI*2 - Math.PI/2 + (i===0?0:0.35);
-    const rr = i===0 ? 0 : 72 + (i%2)*34;
-    nodes.push({x: cx + Math.cos(a)*rr*0.9, y: cy + Math.sin(a)*rr*1.05, c, i});
+    const a = (i / n) * Math.PI*2 - Math.PI/2 + (i?0.4:0);
+    const rr = i === 0 ? 0 : 17 + (i%2)*8;
+    nodes.push({x: 50 + Math.cos(a)*rr*1.05, y: 47 + Math.sin(a)*rr*1.15, c, kind:'city'});
   });
-  rs.forEach((r,i)=>{ nodes.push({x: cx + Math.cos(i*2.1+0.6)*108, y: cy + Math.sin(i*2.1+0.6)*118, c:{name:r.city, area:6000, royal:true, pct:r.pct}, i: cs.length+i}); });
-  hs.forEach((x,i)=>{ nodes.push({x: cx + Math.cos(i*1.7+2.2)*100, y: cy + Math.sin(i*1.7+2.2)*112, c:{name:x.name, area:1200, hold:true}, i: cs.length+rs.length+i}); });
+  rs.forEach((r,i) => nodes.push({x: 50 + Math.cos(i*2.1+0.7)*27, y: 47 + Math.sin(i*2.1+0.7)*30, c:{name:r.city, pct:r.pct}, kind:'royal'}));
+  hs.forEach((x,i) => nodes.push({x: 50 + Math.cos(i*1.7+2.3)*24, y: 47 + Math.sin(i*1.7+2.3)*27, c:{name:x.name}, kind:'hold'}));
 
-  let roads = '', marks = '';
-  nodes.forEach((n, k) => {
-    if (k>0) roads += `<path d="M ${cx} ${cy} Q ${(cx+n.x)/2 + 12} ${(cy+n.y)/2 - 10}, ${n.x.toFixed(1)} ${n.y.toFixed(1)}" fill="none" stroke="#8a6b3a" stroke-width="1.4" stroke-dasharray="4 5" opacity=".75"/>`;
+  let roads = '';
+  nodes.forEach((nd, k) => {
+    if (k === 0) return;
+    roads += `<line x1="50" y1="47" x2="${nd.x.toFixed(2)}" y2="${nd.y.toFixed(2)}" stroke="#3b2a12" stroke-width="1.6" stroke-dasharray="3 3" opacity=".55" vector-effect="non-scaling-stroke"/>`;
   });
-  // mountains near top
-  let mountains = '';
-  for (let i=0;i<7;i++){
-    const mx = 60 + rnd()*(W-120), my = 70 + rnd()*60;
-    mountains += `<path d="M ${mx} ${my} l 10 14 l -20 0 Z" fill="#b7a375" stroke="#7d6a3f" stroke-width="1"/>`;
-  }
-  // trees
-  let trees = '';
-  for (let i=0;i<14;i++){
-    const tx = 40 + rnd()*(W-80), ty = 110 + rnd()*(H-190);
-    if (Math.hypot(tx-cx, ty-cy) < 130) continue;
-    trees += `<circle cx="${tx.toFixed(0)}" cy="${ty.toFixed(0)}" r="5" fill="#7f9b5a" opacity=".8"/><rect x="${(tx-1).toFixed(0)}" y="${ty.toFixed(0)}" width="2" height="5" fill="#5e4a2a"/>`;
-  }
-  nodes.forEach((n, k) => {
-    const c = n.c, isCap = n.i === 0 && !c.royal && !c.hold;
-    const rad = c.royal ? 15 : (c.hold ? 12 : (c.area >= 12000 ? 14 : (c.area >= 5000 ? 11 : 9)));
-    const fill = c.royal ? '#f3c545' : (c.hold ? '#c0392b' : '#8b2f2f');
-    marks += `<g filter="url(#pin)">
-      <ellipse cx="${n.x.toFixed(1)}" cy="${(n.y+rad*0.75).toFixed(1)}" rx="${rad*1.05}" ry="${(rad*0.4).toFixed(1)}" fill="#000" opacity=".28"/>
-      <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${rad}" fill="${fill}" stroke="#3a2a12" stroke-width="2"/>
-      <ellipse cx="${(n.x-rad*0.3).toFixed(1)}" cy="${(n.y-rad*0.35).toFixed(1)}" rx="${(rad*0.45).toFixed(1)}" ry="${(rad*0.3).toFixed(1)}" fill="#fff" opacity=".35"/>
-      <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${rad-4}" fill="none" stroke="#ffe6a8" stroke-width="1.2" opacity=".8"/>
-      ${isCap ? `<text x="${n.x.toFixed(1)}" y="${(n.y-20).toFixed(1)}" text-anchor="middle" font-size="13">👑</text>` : ''}
-      ${c.royal ? `<text x="${n.x.toFixed(1)}" y="${(n.y+4).toFixed(1)}" text-anchor="middle" font-size="13">👑</text>` : ''}
-      ${c.hold ? `<text x="${n.x.toFixed(1)}" y="${(n.y+4).toFixed(1)}" text-anchor="middle" font-size="12">🚩</text>` : ''}
-      <text x="${n.x.toFixed(1)}" y="${(n.y+rad+15).toFixed(1)}" text-anchor="middle" font-size="11" fill="#2b1f0c" font-weight="700" style="paint-order:stroke;stroke:#efe2c0;stroke-width:3px">${c.name}</text>
-    </g>`;
-    // villages around the city
-    const vn = vs.filter(v => v.ci === c.ci);
-    vn.forEach((v, j) => {
-      const a = (j / 3) * Math.PI*2 + 0.7;
-      const vx = n.x + Math.cos(a)*(rad+13), vy = n.y + Math.sin(a)*(rad+13);
-      marks += `<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="4" fill="#5c8a3c" stroke="#2c3d18" stroke-width="1"/>`;
-    });
+  let pins = '';
+  nodes.forEach(nd => {
+    const isCity = nd.kind === 'city';
+    const rad = nd.kind==='royal' ? 'p-royal' : (nd.kind==='hold' ? 'p-hold' : 'p-city');
+    let Vs = '';
+    if (isCity) {
+      const vn = vs.filter(v => v.ci === nd.c.ci).length;
+      if (vn) Vs = `<div class="pdot">` + Array(vn).fill('<i></i>').join('') + `</div>`;
+    }
+    pins += `<div class="pin ${rad}" style="left:${nd.x.toFixed(2)}%;top:${nd.y.toFixed(2)}%">
+      <div class="pmark">${nd.kind==='royal'?'👑':(nd.kind==='hold'?'🚩':(isCity && nd.c.area>=12000?'🏰':'🏙'))}</div>
+      <div class="plabel">${nd.c.name}</div>${Vs}</div>`;
   });
-
-  const svg = `<svg viewBox="0 0 ${W} ${H}" class="mapsvg" preserveAspectRatio="xMidYMid meet">
-    <defs>
-      <radialGradient id="sea" cx="50%" cy="40%" r="80%">
-        <stop offset="0%" stop-color="#9fc0c9"/><stop offset="100%" stop-color="#5e8794"/>
-      </radialGradient>
-      <radialGradient id="land" cx="50%" cy="45%" r="70%">
-        <stop offset="0%" stop-color="#e6d3a8"/><stop offset="100%" stop-color="#c9b184"/>
-      </radialGradient>
-      <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" result="n"/>
-        <feColorMatrix in="n" type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.14"/></feComponentTransfer>
-        <feComposite in2="SourceGraphic" operator="over"/></filter>
-      <filter id="soft"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".45"/></filter>
-      <filter id="pin"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".5"/></filter>
-      <radialGradient id="vig" cx="50%" cy="50%" r="75%">
-        <stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".35"/>
-      </radialGradient>
-    </defs>
-    <rect width="${W}" height="${H}" fill="url(#sea)"/>
-    <g stroke="#dff0f4" stroke-width="1.2" fill="none" opacity=".22">
-      ${Array.from({length:6},(_,i)=>`<path d="M 0 ${30+i*70} q 30 -10 60 0 t 60 0 t 60 0 t 60 0 t 60 0 t 60 0"/>`).join('')}
-    </g>
-    <g filter="url(#grain)"><rect width="${W}" height="${H}" fill="none"/></g>
-    <g stroke="#3b5560" stroke-width="1" opacity=".25">
-      ${Array.from({length:7},(_,i)=>`<line x1="0" y1="${(i+1)*H/8}" x2="${W}" y2="${(i+1)*H/8}"/>`).join('')}
-      ${Array.from({length:6},(_,i)=>`<line x1="${(i+1)*W/7}" y1="0" x2="${(i+1)*W/7}" y2="${H}"/>`).join('')}
-    </g>
-    ${islands}
-    <path d="${land}" fill="#3d3018" transform="translate(0,22)" opacity=".35"/>
-    <path d="${land}" fill="#5c4a2b" transform="translate(0,15)" opacity=".6"/>
-    <path d="${land}" fill="#7d6638" transform="translate(0,10)" opacity=".85"/>
-    <path d="${land}" fill="#9c8450" transform="translate(0,5)" opacity=".95"/>
-    <path d="${land}" fill="url(#land)" stroke="#6e5630" stroke-width="2.6" filter="url(#soft)"/>
-    <path d="${land}" fill="none" stroke="#fbf0d0" stroke-width="1.6" opacity=".8"/>
-    <path d="${land}" fill="none" stroke="#fff7e0" stroke-width="0.8" opacity=".5" transform="translate(-1,-1)"/>
-    ${mountains}${trees}${roads}${marks}
-    <g transform="translate(38,${H-56})" opacity=".85">
-      <circle r="16" fill="#efe2c0" stroke="#6e5630" stroke-width="1.5"/>
-      <path d="M 0 -13 L 5 0 L 0 13 L -5 0 Z" fill="#8b2f2f"/>
-      <path d="M -13 0 L 0 -5 L 13 0 L 0 5 Z" fill="#3f5a44"/>
-      <text y="-20" text-anchor="middle" font-size="9" fill="#2b1f0c" font-weight="700">N</text>
-    </g>
-    <rect width="${W}" height="${H}" fill="url(#vig)" pointer-events="none"/>
-    <text x="${W-14}" y="${H-14}" text-anchor="end" font-size="10" fill="#e8f4f7" opacity=".6">Shadow Empire War</text>
-  </svg>`;
-  return `<div class="card mapcard"><h3>🗺 ${title}</h3><div class="mapframe">${svg}</div></div>`;
+  const overlay = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="mapover">${roads}</svg>`;
+  return `<div class="card mapcard"><h3>🗺 ${title}</h3>
+    <div class="mapframe"><img class="mapimg" src="/mapbg.jpg" alt="map">${overlay}${pins}</div></div>`;
 }
-
 
 let SELECTED = null;
 function hashNum(str){ let h=0; for (let i=0;i<str.length;i++) h=(h*31+str.charCodeAt(i))>>>0; return h; }
 function worldMapHtml(list, myUid){
-  const W=420, H=620;
-  const rnd = seededRand("worldmap");
-  const N=18, pts=[], cx=W/2, cy=H/2;
-  for (let i=0;i<N;i++){ const a=(i/N)*Math.PI*2; const r=170+rnd()*46; pts.push([cx+Math.cos(a)*r*0.88, cy+Math.sin(a)*r*1.02]); }
-  const land = smoothPath(pts);
-  let trees='';
-  for (let i=0;i<26;i++){ const tx=30+rnd()*(W-60), ty=40+rnd()*(H-80);
-    if (Math.hypot(tx-cx,ty-cy) < 120) continue;
-    trees += `<circle cx="${tx.toFixed(0)}" cy="${ty.toFixed(0)}" r="5" fill="#7f9b5a" opacity=".75"/>`; }
-  let marks='';
-  (list||[]).forEach((p, i) => {
+  (list||[]).forEach(p => {});
+  let pins = '';
+  (list||[]).forEach((p) => {
     const hsh = hashNum(p.uid + 'x');
     const ang = (hsh % 1000)/1000 * Math.PI*2;
-    const rad = 40 + ((hsh>>7) % 100)/100 * 120;
-    const x = cx + Math.cos(ang)*rad*0.86, y = cy + Math.sin(ang)*rad;
+    const rr = 14 + ((hsh>>7) % 100)/100 * 16;
+    const x = 50 + Math.cos(ang)*rr*1.02, y = 46 + Math.sin(ang)*rr*1.12;
     const mine = p.uid === String(myUid);
     const sel = SELECTED === p.uid;
-    const size = 13 + Math.min(8, Math.log2(Math.max(1,p.power)+1));
-    marks += `<g data-uid="${p.uid}" filter="url(#soft2)">
-      <ellipse cx="${x.toFixed(1)}" cy="${(y+size*1.15).toFixed(1)}" rx="${(size*1.2).toFixed(1)}" ry="${(size*0.4).toFixed(1)}" fill="#000" opacity=".3"/>
-      ${sel?`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${size+9}" fill="none" stroke="#ffd66e" stroke-width="3" opacity=".9"/>`:''}
-      <rect x="${(x-size*0.8).toFixed(1)}" y="${(y-size*0.6).toFixed(1)}" width="${(size*1.6).toFixed(1)}" height="${(size*1.3).toFixed(1)}" rx="3"
-        fill="${mine?'#3a6ea5':'#8b2f2f'}" stroke="#2a1c08" stroke-width="2"/>
-      <rect x="${(x-size*0.8-3).toFixed(1)}" y="${(y-size*0.85).toFixed(1)}" width="${(size*0.5).toFixed(1)}" height="${(size*0.45).toFixed(1)}" fill="#8b2f2f" stroke="#2a1c08" stroke-width="1.5"/>
-      <rect x="${(x+size*0.3).toFixed(1)}" y="${(y-size*0.85).toFixed(1)}" width="${(size*0.5).toFixed(1)}" height="${(size*0.45).toFixed(1)}" fill="#8b2f2f" stroke="#2a1c08" stroke-width="1.5"/>
-      <circle cx="${x.toFixed(1)}" cy="${(y+size*1.05).toFixed(1)}" r="3.4" fill="#ffd66e" stroke="#2a1c08" stroke-width="1.4"/>
-      <text x="${x.toFixed(1)}" y="${(y+size*1.05+16).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="#2b1f0c" style="paint-order:stroke;stroke:#efe2c0;stroke-width:3px">${mine?'من':p.owner}</text>
-    </g>`;
+    pins += `<div class="pin ${mine?'p-mine':'p-foe'} ${sel?'sel':''}" data-uid="${p.uid}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%">
+      <div class="pmark">🏰</div>
+      <div class="plabel">${mine?'من':p.owner}</div></div>`;
   });
-  const svg = `<svg viewBox="0 0 ${W} ${H}" class="mapsvg">
-    <defs>
-      <radialGradient id="sea2" cx="50%" cy="40%" r="80%"><stop offset="0%" stop-color="#a7c8d1"/><stop offset="100%" stop-color="#557d8a"/></radialGradient>
-      <radialGradient id="land2" cx="50%" cy="45%" r="70%"><stop offset="0%" stop-color="#e8d6ac"/><stop offset="100%" stop-color="#c2a878"/></radialGradient>
-      <filter id="soft2"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".45"/></filter>
-      <radialGradient id="vig2" cx="50%" cy="50%" r="75%">
-        <stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".35"/>
-      </radialGradient>
-    </defs>
-    <rect width="${W}" height="${H}" fill="url(#sea2)"/>
-    <g stroke="#3b5560" stroke-width="1" opacity=".22">
-      ${Array.from({length:8},(_,i)=>`<line x1="0" y1="${(i+1)*H/9}" x2="${W}" y2="${(i+1)*H/9}"/>`).join('')}
-      ${Array.from({length:7},(_,i)=>`<line x1="${(i+1)*W/8}" y1="0" x2="${(i+1)*W/8}" y2="${H}"/>`).join('')}
-    </g>
-    <path d="${land}" fill="#3d3018" transform="translate(0,24)" opacity=".35"/>
-    <path d="${land}" fill="#5c4a2b" transform="translate(0,17)" opacity=".6"/>
-    <path d="${land}" fill="#7d6638" transform="translate(0,11)" opacity=".85"/>
-    <path d="${land}" fill="#9c8450" transform="translate(0,5)" opacity=".95"/>
-    <path d="${land}" fill="url(#land2)" stroke="#6e5630" stroke-width="3" filter="url(#soft2)"/>
-    <path d="${land}" fill="none" stroke="#fbf0d0" stroke-width="1.6" opacity=".8"/>
-    ${trees}${marks}
-    <rect width="${W}" height="${H}" fill="url(#vig2)" pointer-events="none"/>
-  </svg>`;
+  const svg = `<div class="mapframe"><img class="mapimg" src="/mapbg.jpg" alt="map">${pins}</div>`;
   let sel = null;
   if (SELECTED) sel = (list||[]).find(x => x.uid === SELECTED);
   let panel = '';
@@ -277,7 +155,7 @@ function worldMapHtml(list, myUid){
       <div class="row"><span class="muted">🏙 شهرها</span><span>${sel.cities}</span></div>
       <button class="btn gold" id="atkbtn">⚔️ حمله به این قلعه</button></div>`;
   }
-  return `<div class="card mapcard"><h3>🏰 نقشهٔ کل — قلعه‌های بازیکن‌ها</h3><div class="mapframe">${svg}</div></div>` + panel;
+  return `<div class="card mapcard"><h3>🏰 نقشهٔ کل — قلعه‌های بازیکن‌ها</h3>${svg}</div>` + panel;
 }
 
 function render(){
@@ -318,10 +196,8 @@ function render(){
 
   if (TAB === 'world') {
     t.innerHTML = worldMapHtml(s.worldMap || [], uid());
-    const svg = t.querySelector('svg');
-    if (svg) svg.querySelectorAll('[data-uid]').forEach(g => {
+    t.querySelectorAll('[data-uid]').forEach(g => {
       g.onclick = () => { SELECTED = g.dataset.uid; render(); };
-      g.style.cursor = 'pointer';
     });
     const atk = document.getElementById('atkbtn');
     if (atk) atk.onclick = () => act({action:'attack', target: SELECTED});

@@ -256,6 +256,13 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(404, "no page")
             return
+        if u.path in ("/mapbg.jpg", "/mapbg.png"):
+            fp = os.path.join(HERE, "mapbg.jpg")
+            if os.path.exists(fp):
+                self._send(200, open(fp, "rb").read(), "image/jpeg")
+            else:
+                self._send(404, "no image")
+            return
         if u.path == "/api/state":
             q = parse_qs(u.query)
             uid = (q.get("uid") or ["0"])[0]
