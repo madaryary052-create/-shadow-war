@@ -146,7 +146,8 @@ def main_kb(private=False, is_owner=False):
          InlineKeyboardButton("🪖 مردم ارتش", callback_data="roster")],
         [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
          InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
-        [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
+        [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift"),
+         InlineKeyboardButton("📖 راهنما", url="https://t.me/Game1ion")],
     ]
     url = miniapp_url() if private else None
     if url:
@@ -175,7 +176,8 @@ def _old_main_kb():
          InlineKeyboardButton("🪖 مردم ارتش", callback_data="roster")],
         [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
          InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
-        [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
+        [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift"),
+         InlineKeyboardButton("📖 راهنما", url="https://t.me/Game1ion")],
     ])
 
 
