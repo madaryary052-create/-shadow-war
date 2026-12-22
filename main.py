@@ -356,6 +356,17 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        await _panel_cmd(update, context)
+    except Exception as e:
+        print("panel_cmd error:", repr(e), flush=True)
+        try:
+            await update.message.reply_text("یه خطا پیش اومد، دوباره بزن پنل.")
+        except Exception:
+            pass
+
+
+async def _panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     reload()
     uid = update.effective_user.id
     p = get_player(uid)
@@ -1413,7 +1424,7 @@ def main():
         filters.TEXT & filters.Regex(r"^\s*همکاری\s*$") & filters.REPLY, coop_reply_cmd))
     app.add_handler(MessageHandler(filters.Document.ALL, restore_doc))
     app.add_handler(MessageHandler(
-        filters.TEXT & filters.Regex(r"^\s*(پنل بازی|پنل|بازی|پایتخت|کشورم)\s*$"), panel_cmd))
+        filters.TEXT & filters.Regex(r"^\s*[/]?(پنل بازی|پنل|بازی|پایتخت|کشورم)[\s.!؟]*$"), panel_cmd))
     app.add_handler(MessageHandler(
         filters.TEXT & filters.Regex(r"^\s*حمله\s*$") & filters.REPLY, attack_cmd))
     app.add_handler(CallbackQueryHandler(on_button))

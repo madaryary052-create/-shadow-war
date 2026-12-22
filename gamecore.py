@@ -1569,3 +1569,19 @@ def roster_text(p):
     return (f"🪖 مردم ارتش (سربازها و قابل‌تبدیل‌ها)\n"
             f"🪖 سرباز: {len(p.get('army') or [])} | 🔵 کمیاب: {count_civs(p, 1)} | 🟣 افسانه‌ای: {count_civs(p, 2)}\n"
             f"⚔️ قدرت ارتش: {army_power(p):,}")
+
+
+def world_players(limit=30):
+    """بازیکن‌های فعال برای نقشهٔ کل."""
+    out = []
+    rows = _ranked("power", limit)
+    for uid, pl in rows:
+        if not pl.get("country"):
+            continue
+        out.append({"uid": str(uid), "owner": pl.get("owner") or "بدون نام",
+                    "country": pl["country"], "countryLabel": oldc(pl["country"]),
+                    "flag": WORLD.get(pl["country"], {}).get("f", ""),
+                    "income": city_income(pl), "incomeF": fmt(city_income(pl)),
+                    "power": army_power(pl), "area": country_area(pl),
+                    "cities": len(pl.get("built", []))})
+    return out

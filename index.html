@@ -182,8 +182,10 @@ function mapHtml(m, title){
       ${Array.from({length:6},(_,i)=>`<line x1="${(i+1)*W/7}" y1="0" x2="${(i+1)*W/7}" y2="${H}"/>`).join('')}
     </g>
     ${islands}
-    <path d="${land}" fill="url(#land)" stroke="#6e5630" stroke-width="3" filter="url(#soft)"/>
-    <path d="${land}" fill="none" stroke="#f2e3bd" stroke-width="1.2" opacity=".7" transform="translate(0,3)"/>
+    <path d="${land}" fill="#5c4a2b" transform="translate(0,14)" opacity=".55"/>
+    <path d="${land}" fill="#8a7346" transform="translate(0,8)" opacity=".85"/>
+    <path d="${land}" fill="url(#land)" stroke="#6e5630" stroke-width="2.6" filter="url(#soft)"/>
+    <path d="${land}" fill="none" stroke="#fbf0d0" stroke-width="1.4" opacity=".75"/>
     ${mountains}${trees}${roads}${marks}
     <g transform="translate(38,${H-56})" opacity=".85">
       <circle r="16" fill="#efe2c0" stroke="#6e5630" stroke-width="1.5"/>
@@ -194,6 +196,67 @@ function mapHtml(m, title){
     <text x="${W-14}" y="${H-14}" text-anchor="end" font-size="10" fill="#26414a" opacity=".7">Shadow Empire War</text>
   </svg>`;
   return `<div class="card mapcard"><h3>🗺 ${title}</h3><div class="mapframe">${svg}</div></div>`;
+}
+
+
+let SELECTED = null;
+function hashNum(str){ let h=0; for (let i=0;i<str.length;i++) h=(h*31+str.charCodeAt(i))>>>0; return h; }
+function worldMapHtml(list, myUid){
+  const W=420, H=620;
+  const rnd = seededRand("worldmap");
+  const N=18, pts=[], cx=W/2, cy=H/2;
+  for (let i=0;i<N;i++){ const a=(i/N)*Math.PI*2; const r=170+rnd()*46; pts.push([cx+Math.cos(a)*r*0.88, cy+Math.sin(a)*r*1.02]); }
+  const land = smoothPath(pts);
+  let trees='';
+  for (let i=0;i<26;i++){ const tx=30+rnd()*(W-60), ty=40+rnd()*(H-80);
+    if (Math.hypot(tx-cx,ty-cy) < 120) continue;
+    trees += `<circle cx="${tx.toFixed(0)}" cy="${ty.toFixed(0)}" r="5" fill="#7f9b5a" opacity=".75"/>`; }
+  let marks='';
+  (list||[]).forEach((p, i) => {
+    const hsh = hashNum(p.uid + 'x');
+    const ang = (hsh % 1000)/1000 * Math.PI*2;
+    const rad = 40 + ((hsh>>7) % 100)/100 * 120;
+    const x = cx + Math.cos(ang)*rad*0.86, y = cy + Math.sin(ang)*rad;
+    const mine = p.uid === String(myUid);
+    const sel = SELECTED === p.uid;
+    const size = 13 + Math.min(8, Math.log2(Math.max(1,p.power)+1));
+    marks += `<g data-uid="${p.uid}">
+      ${sel?`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${size+9}" fill="none" stroke="#ffd66e" stroke-width="3" opacity=".9"/>`:''}
+      <rect x="${(x-size*0.8).toFixed(1)}" y="${(y-size*0.6).toFixed(1)}" width="${(size*1.6).toFixed(1)}" height="${(size*1.3).toFixed(1)}" rx="3"
+        fill="${mine?'#3a6ea5':'#8b2f2f'}" stroke="#2a1c08" stroke-width="2"/>
+      <rect x="${(x-size*0.8-3).toFixed(1)}" y="${(y-size*0.85).toFixed(1)}" width="${(size*0.5).toFixed(1)}" height="${(size*0.45).toFixed(1)}" fill="#8b2f2f" stroke="#2a1c08" stroke-width="1.5"/>
+      <rect x="${(x+size*0.3).toFixed(1)}" y="${(y-size*0.85).toFixed(1)}" width="${(size*0.5).toFixed(1)}" height="${(size*0.45).toFixed(1)}" fill="#8b2f2f" stroke="#2a1c08" stroke-width="1.5"/>
+      <circle cx="${x.toFixed(1)}" cy="${(y+size*1.05).toFixed(1)}" r="3.4" fill="#ffd66e" stroke="#2a1c08" stroke-width="1.4"/>
+      <text x="${x.toFixed(1)}" y="${(y+size*1.05+16).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="#2b1f0c" style="paint-order:stroke;stroke:#efe2c0;stroke-width:3px">${mine?'من':p.owner}</text>
+    </g>`;
+  });
+  const svg = `<svg viewBox="0 0 ${W} ${H}" class="mapsvg">
+    <defs>
+      <radialGradient id="sea2" cx="50%" cy="40%" r="80%"><stop offset="0%" stop-color="#a7c8d1"/><stop offset="100%" stop-color="#557d8a"/></radialGradient>
+      <radialGradient id="land2" cx="50%" cy="45%" r="70%"><stop offset="0%" stop-color="#e8d6ac"/><stop offset="100%" stop-color="#c2a878"/></radialGradient>
+      <filter id="soft2"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".35"/></filter>
+    </defs>
+    <rect width="${W}" height="${H}" fill="url(#sea2)"/>
+    <g stroke="#3b5560" stroke-width="1" opacity=".22">
+      ${Array.from({length:8},(_,i)=>`<line x1="0" y1="${(i+1)*H/9}" x2="${W}" y2="${(i+1)*H/9}"/>`).join('')}
+      ${Array.from({length:7},(_,i)=>`<line x1="${(i+1)*W/8}" y1="0" x2="${(i+1)*W/8}" y2="${H}"/>`).join('')}
+    </g>
+    <path d="${land}" fill="#5c4a2b" transform="translate(0,16)" opacity=".5"/>
+    <path d="${land}" fill="#8a7346" transform="translate(0,9)" opacity=".85"/>
+    <path d="${land}" fill="url(#land2)" stroke="#6e5630" stroke-width="3" filter="url(#soft2)"/>
+    ${trees}${marks}
+  </svg>`;
+  let sel = null;
+  if (SELECTED) sel = (list||[]).find(x => x.uid === SELECTED);
+  let panel = '';
+  if (sel && sel.uid !== String(myUid)) {
+    panel = `<div class="card"><h3>🏰 ${sel.flag} ${sel.countryLabel} — ${sel.owner}</h3>
+      <div class="row"><span class="muted">⚔️ قدرت</span><span>${sel.power.toLocaleString()}</span></div>
+      <div class="row"><span class="muted">📈 درآمد</span><span>${sel.incomeF}</span></div>
+      <div class="row"><span class="muted">🏙 شهرها</span><span>${sel.cities}</span></div>
+      <button class="btn gold" id="atkbtn">⚔️ حمله به این قلعه</button></div>`;
+  }
+  return `<div class="card mapcard"><h3>🏰 نقشهٔ کل — قلعه‌های بازیکن‌ها</h3><div class="mapframe">${svg}</div></div>` + panel;
 }
 
 function render(){
@@ -222,7 +285,7 @@ function render(){
   <div class="tabs" id="tabs"></div>
   <div id="tab"></div>`;
 
-  const tabs = [["map","🗺 نقشه"],["ally","🤝 اتحاد"],["people","👥 مردم"],["houses","🏠 خانه‌ها"],["cities","🏙 شهرها"],["villages","🏘 روستاها"],["sources","🏭 کارگاه‌ها"],
+  const tabs = [["world","🏰 نقشهٔ کل"],["map","🗺 نقشه"],["ally","🤝 اتحاد"],["people","👥 مردم"],["houses","🏠 خانه‌ها"],["cities","🏙 شهرها"],["villages","🏘 روستاها"],["sources","🏭 کارگاه‌ها"],
                 ["army","⚔️ ارتش"],["war","🌍 سرزمین"],["top","🏆 برترین‌ها"],["toparmy","🏆 ارتش‌ها"],["other","⚙️"]];
   const tb = document.getElementById('tabs');
   tabs.forEach(([k,label])=>{
@@ -232,7 +295,17 @@ function render(){
   });
   const t = document.getElementById('tab');
 
-  if (TAB === 'map') {
+  if (TAB === 'world') {
+    t.innerHTML = worldMapHtml(s.worldMap || [], uid());
+    const svg = t.querySelector('svg');
+    if (svg) svg.querySelectorAll('[data-uid]').forEach(g => {
+      g.onclick = () => { SELECTED = g.dataset.uid; render(); };
+      g.style.cursor = 'pointer';
+    });
+    const atk = document.getElementById('atkbtn');
+    if (atk) atk.onclick = () => act({action:'attack', target: SELECTED});
+  }
+  else if (TAB === 'map') {
     t.innerHTML = mapHtml(s.map, '👑 ' + s.country + ' ' + s.flag) +
       (s.ally ? '<div class="card"><h3>🤝 سرزمین هم‌پیمان: ' + s.ally.owner + ' ' + s.ally.flag + '</h3></div>' +
         mapHtml(s.ally.map, s.ally.country) : '<div class="card muted">نقشهٔ هم‌پیمان بعد از اتحاد اینجا نشان داده می‌شود</div>');

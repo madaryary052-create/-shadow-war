@@ -64,6 +64,7 @@ def state(uid):
         "houses": {"n": p.get("houses", 0), "costF": G.fmt(G.HOUSE_COST),
                    "text": G.house_text(p).split("\n")},
         "map": G.map_data(p),
+        "worldMap": G.world_players(30),
         "ally": (lambda al: {
             "owner": al.get("owner") or "بدون نام",
             "country": al.get("country") or "",
