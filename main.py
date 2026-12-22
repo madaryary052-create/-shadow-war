@@ -149,10 +149,12 @@ def main_kb(private=False, is_owner=False):
         [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift"),
          InlineKeyboardButton("📖 راهنما", url="https://t.me/Game1ion")],
     ]
-    url = miniapp_url() if private else None
-    if url:
+    url = miniapp_url()
+    if url and private:
         rows.insert(0, [InlineKeyboardButton("📱 بازی کامل (مینی‌اپ)",
                                              web_app=WebAppInfo(url=url))])
+    elif url:
+        rows.insert(0, [InlineKeyboardButton("📱 بازی کامل (مینی‌اپ)", url=url)])
     if is_owner:
         rows.append([InlineKeyboardButton("🛡 پنل مدیریت", callback_data="adminpanel")])
     return InlineKeyboardMarkup(rows)
