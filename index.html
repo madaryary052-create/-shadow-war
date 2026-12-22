@@ -38,6 +38,19 @@
  .royal{background:linear-gradient(150deg,#ffe08a,#c99b2e);color:#1a132b;font-weight:700}
  .glow{animation:glow 1.2s ease-in-out infinite alternate;background:linear-gradient(90deg,#ffd66e,#ff8ad8,#ffd66e);color:#1a132b;font-weight:800;border-radius:16px;padding:14px;text-align:center;font-size:16px;box-shadow:0 0 24px #ffd66e;margin-bottom:10px}
  @keyframes glow{from{box-shadow:0 0 10px #ffd66e}to{box-shadow:0 0 34px #ff8ad8}}
+
+ .mapframe{position:relative;border-radius:16px;overflow:hidden;border:2px solid #6e5630;box-shadow:0 6px 20px rgba(0,0,0,.45);aspect-ratio:3/4;background:#0d1a1e}
+ .mapimg{width:100%;height:100%;object-fit:cover;display:block}
+ .mapover{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+ .pin{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center}
+ .pmark{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;background:#8b2f2f;border:2px solid #2a1c08;box-shadow:0 2px 6px rgba(0,0,0,.55), inset 0 1px 2px rgba(255,255,255,.35)}
+ .p-royal .pmark{background:linear-gradient(150deg,#ffe08a,#c99b2e)}
+ .p-hold .pmark{background:#b03a2e}
+ .p-mine .pmark{background:#2f6fb0;box-shadow:0 0 0 2px #ffd66e, 0 2px 8px rgba(0,0,0,.6)}
+ .pin.sel .pmark{box-shadow:0 0 0 3px #ffd66e, 0 2px 8px rgba(0,0,0,.6)}
+ .plabel{margin-top:2px;font-size:11px;font-weight:700;color:#20160a;background:rgba(250,241,219,.9);padding:1px 6px;border-radius:6px;white-space:nowrap;border:1px solid rgba(110,86,48,.6)}
+ .pdot{display:flex;gap:2px;margin-top:2px}
+ .pdot i{width:6px;height:6px;border-radius:2px;background:#7fc45a;border:1px solid #2c3d18;display:block}
 </style>
 </head>
 <body>
@@ -141,8 +154,12 @@ function worldMapHtml(list, myUid){
     const mine = p.uid === String(myUid);
     const sel = SELECTED === p.uid;
     pins += `<div class="pin ${mine?'p-mine':'p-foe'} ${sel?'sel':''}" data-uid="${p.uid}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%">
-      <div class="pmark">🏰</div>
-      <div class="plabel">${mine?'من':p.owner}</div></div>`;
+      <div class="pmark"><svg viewBox="0 0 24 24" width="22" height="22">
+        <path d="M2 21h20v-2H2zM3 19h18V9l-3 2V7l-3 2V5l-3 2-3-2v4L6 7v4L3 9z" fill="#2a1c08"/>
+        <path d="M4 18h16v-8l-2.5 1.6V8L15 10V6l-3 2-3-2v4L6.5 8v3.6L4 10z" fill="#f2e2bd"/>
+        <rect x="10.5" y="13" width="3" height="5" fill="#2a1c08"/>
+      </svg></div>
+      <div class="plabel">${mine?'من':p.owner} · ${p.power.toLocaleString()}</div></div>`;
   });
   const svg = `<div class="mapframe"><img class="mapimg" src="/mapbg.jpg" alt="map">${pins}</div>`;
   let sel = null;
