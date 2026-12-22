@@ -77,26 +77,123 @@ async function act(payload){
 
 function el(html){ const d=document.createElement('div'); d.innerHTML=html.trim(); return d.firstChild; }
 
+function seededRand(seed){
+  let s = 0; for (let i=0;i<seed.length;i++) s = (s*31 + seed.charCodeAt(i)) >>> 0;
+  return function(){ s = (s*1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+function smoothPath(pts){
+  let d = `M ${pts[0][0]} ${pts[0][1]}`;
+  for (let i=0;i<pts.length;i++){
+    const p0 = pts[(i-1+pts.length)%pts.length], p1 = pts[i], p2 = pts[(i+1)%pts.length], p3 = pts[(i+2)%pts.length];
+    const c1x = p1[0] + (p2[0]-p0[0])/6, c1y = p1[1] + (p2[1]-p0[1])/6;
+    const c2x = p2[0] - (p3[0]-p1[0])/6, c2y = p2[1] - (p3[1]-p1[1])/6;
+    d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d + ' Z';
+}
 function mapHtml(m, title){
   if (!m) return '';
-  const cs = (m.cities || []);
-  const vs = (m.villages || []);
-  const hs = (m.holds || []);
-  const rs = (m.royal || []);
+  const cs = (m.cities || []), vs = (m.villages || []), hs = (m.holds || []), rs = (m.royal || []);
   if (!cs.length && !hs.length && !rs.length) return `<div class="card muted">هنوز چیزی نساختی</div>`;
-  let h = `<div class="card"><h3>🗺 ${title}</h3><div class="mapwrap">`;
-  cs.forEach(c=>{
-    const vn = vs.filter(v=>v.ci===c.ci).length;
-    h += `<div class="parcel ${c.area>=12000?'big':''}">
-      <div class="t">🏙 ${c.name}</div>
-      <div class="a">${c.area.toLocaleString('fa-IR')} کیلومتر</div>
-      ${vn?`<div class="vrow">${Array(vn).fill('<span class="vdot"></span>').join('')}</div>`:''}
-    </div>`;
+  const W = 360, H = 470;
+  const rnd = seededRand(title + cs.length + hs.length);
+  // landmass blob
+  const N = 16, pts = [];
+  const cx = W/2, cy = H/2 + 10;
+  for (let i=0;i<N;i++){
+    const a = (i/N) * Math.PI*2;
+    const r = 118 + rnd()*38;
+    pts.push([cx + Math.cos(a)*r*0.86, cy + Math.sin(a)*r*1.05]);
+  }
+  const land = smoothPath(pts);
+  // island blobs
+  let islands = '';
+  for (let k=0;k<3;k++){
+    const ix = 40 + rnd()*(W-80), iy = 60 + rnd()*(H-120), ir = 8 + rnd()*12;
+    const ip = [];
+    for (let i=0;i<8;i++){ const a=(i/8)*Math.PI*2; const rr = ir*(0.7+rnd()*0.6); ip.push([ix+Math.cos(a)*rr, iy+Math.sin(a)*rr]); }
+    islands += `<path d="${smoothPath(ip)}" fill="#cbb98d" stroke="#8a7648" stroke-width="1.2" opacity=".85"/>`;
+  }
+  // city positions on a ring + center
+  const nodes = [];
+  cs.forEach((c, i) => {
+    const a = (i / Math.max(1, cs.length)) * Math.PI*2 - Math.PI/2 + (i===0?0:0.35);
+    const rr = i===0 ? 0 : 72 + (i%2)*34;
+    nodes.push({x: cx + Math.cos(a)*rr*0.9, y: cy + Math.sin(a)*rr*1.05, c, i});
   });
-  rs.forEach(r=>{ h += `<div class="parcel royal"><div class="t">👑 ${r.city}</div><div class="a">+${r.pct}% کمک</div></div>`; });
-  hs.forEach(x=>{ h += `<div class="parcel"><div class="t">🚩 ${x.name}</div><div class="a">اشغال‌شده</div></div>`; });
-  h += '</div></div>';
-  return h;
+  rs.forEach((r,i)=>{ nodes.push({x: cx + Math.cos(i*2.1+0.6)*108, y: cy + Math.sin(i*2.1+0.6)*118, c:{name:r.city, area:6000, royal:true, pct:r.pct}, i: cs.length+i}); });
+  hs.forEach((x,i)=>{ nodes.push({x: cx + Math.cos(i*1.7+2.2)*100, y: cy + Math.sin(i*1.7+2.2)*112, c:{name:x.name, area:1200, hold:true}, i: cs.length+rs.length+i}); });
+
+  let roads = '', marks = '';
+  nodes.forEach((n, k) => {
+    if (k>0) roads += `<path d="M ${cx} ${cy} Q ${(cx+n.x)/2 + 12} ${(cy+n.y)/2 - 10}, ${n.x.toFixed(1)} ${n.y.toFixed(1)}" fill="none" stroke="#8a6b3a" stroke-width="1.4" stroke-dasharray="4 5" opacity=".75"/>`;
+  });
+  // mountains near top
+  let mountains = '';
+  for (let i=0;i<7;i++){
+    const mx = 60 + rnd()*(W-120), my = 70 + rnd()*60;
+    mountains += `<path d="M ${mx} ${my} l 10 14 l -20 0 Z" fill="#b7a375" stroke="#7d6a3f" stroke-width="1"/>`;
+  }
+  // trees
+  let trees = '';
+  for (let i=0;i<14;i++){
+    const tx = 40 + rnd()*(W-80), ty = 110 + rnd()*(H-190);
+    if (Math.hypot(tx-cx, ty-cy) < 130) continue;
+    trees += `<circle cx="${tx.toFixed(0)}" cy="${ty.toFixed(0)}" r="5" fill="#7f9b5a" opacity=".8"/><rect x="${(tx-1).toFixed(0)}" y="${ty.toFixed(0)}" width="2" height="5" fill="#5e4a2a"/>`;
+  }
+  nodes.forEach((n, k) => {
+    const c = n.c, isCap = n.i === 0 && !c.royal && !c.hold;
+    const rad = c.royal ? 15 : (c.hold ? 12 : (c.area >= 12000 ? 14 : (c.area >= 5000 ? 11 : 9)));
+    const fill = c.royal ? '#f3c545' : (c.hold ? '#c0392b' : '#8b2f2f');
+    marks += `<g>
+      <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${rad}" fill="${fill}" stroke="#3a2a12" stroke-width="2"/>
+      <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${rad-4}" fill="none" stroke="#ffe6a8" stroke-width="1.2" opacity=".8"/>
+      ${isCap ? `<text x="${n.x.toFixed(1)}" y="${(n.y-20).toFixed(1)}" text-anchor="middle" font-size="13">👑</text>` : ''}
+      ${c.royal ? `<text x="${n.x.toFixed(1)}" y="${(n.y+4).toFixed(1)}" text-anchor="middle" font-size="13">👑</text>` : ''}
+      ${c.hold ? `<text x="${n.x.toFixed(1)}" y="${(n.y+4).toFixed(1)}" text-anchor="middle" font-size="12">🚩</text>` : ''}
+      <text x="${n.x.toFixed(1)}" y="${(n.y+rad+15).toFixed(1)}" text-anchor="middle" font-size="11" fill="#2b1f0c" font-weight="700" style="paint-order:stroke;stroke:#efe2c0;stroke-width:3px">${c.name}</text>
+    </g>`;
+    // villages around the city
+    const vn = vs.filter(v => v.ci === c.ci);
+    vn.forEach((v, j) => {
+      const a = (j / 3) * Math.PI*2 + 0.7;
+      const vx = n.x + Math.cos(a)*(rad+13), vy = n.y + Math.sin(a)*(rad+13);
+      marks += `<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="4" fill="#5c8a3c" stroke="#2c3d18" stroke-width="1"/>`;
+    });
+  });
+
+  const svg = `<svg viewBox="0 0 ${W} ${H}" class="mapsvg" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <radialGradient id="sea" cx="50%" cy="40%" r="80%">
+        <stop offset="0%" stop-color="#9fc0c9"/><stop offset="100%" stop-color="#5e8794"/>
+      </radialGradient>
+      <radialGradient id="land" cx="50%" cy="45%" r="70%">
+        <stop offset="0%" stop-color="#e6d3a8"/><stop offset="100%" stop-color="#c9b184"/>
+      </radialGradient>
+      <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/>
+        <feColorMatrix in="n" type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.10"/></feComponentTransfer>
+        <feComposite in2="SourceGraphic" operator="over"/></filter>
+      <filter id="soft"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity=".35"/></filter>
+    </defs>
+    <rect width="${W}" height="${H}" fill="url(#sea)"/>
+    <g filter="url(#grain)"><rect width="${W}" height="${H}" fill="none"/></g>
+    <g stroke="#3b5560" stroke-width="1" opacity=".25">
+      ${Array.from({length:7},(_,i)=>`<line x1="0" y1="${(i+1)*H/8}" x2="${W}" y2="${(i+1)*H/8}"/>`).join('')}
+      ${Array.from({length:6},(_,i)=>`<line x1="${(i+1)*W/7}" y1="0" x2="${(i+1)*W/7}" y2="${H}"/>`).join('')}
+    </g>
+    ${islands}
+    <path d="${land}" fill="url(#land)" stroke="#6e5630" stroke-width="3" filter="url(#soft)"/>
+    <path d="${land}" fill="none" stroke="#f2e3bd" stroke-width="1.2" opacity=".7" transform="translate(0,3)"/>
+    ${mountains}${trees}${roads}${marks}
+    <g transform="translate(38,${H-56})" opacity=".85">
+      <circle r="16" fill="#efe2c0" stroke="#6e5630" stroke-width="1.5"/>
+      <path d="M 0 -13 L 5 0 L 0 13 L -5 0 Z" fill="#8b2f2f"/>
+      <path d="M -13 0 L 0 -5 L 13 0 L 0 5 Z" fill="#3f5a44"/>
+      <text y="-20" text-anchor="middle" font-size="9" fill="#2b1f0c" font-weight="700">N</text>
+    </g>
+    <text x="${W-14}" y="${H-14}" text-anchor="end" font-size="10" fill="#26414a" opacity=".7">Shadow Empire War</text>
+  </svg>`;
+  return `<div class="card mapcard"><h3>🗺 ${title}</h3><div class="mapframe">${svg}</div></div>`;
 }
 
 function render(){
