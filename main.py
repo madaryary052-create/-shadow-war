@@ -729,6 +729,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             nav.append(InlineKeyboardButton("بعدی ➡️", callback_data=f"roster:p:{page + 1}"))
         if nav:
             kb.append(nav)
+        kb.append([InlineKeyboardButton("⚡ تبدیل همهٔ درجه‌دارها", callback_data="ros:all")])
         kb.append([InlineKeyboardButton("بازگشت", callback_data="army")])
         await show(q, roster_text(p) + f"\nصفحهٔ {page + 1} از {pages}", InlineKeyboardMarkup(kb))
         return
@@ -749,6 +750,24 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         kb.append([InlineKeyboardButton("🪖 مردم ارتش", callback_data="roster"),
                    InlineKeyboardButton("بازگشت", callback_data="army")])
         await show(q, people_simple_text(p) + f"\nصفحهٔ {page + 1} از {pages}", InlineKeyboardMarkup(kb))
+        return
+
+    if d == "ros:all":
+        cv = civs(p)
+        converted = 0
+        keep = []
+        for g in cv:
+            gi = int(g)
+            if gi in (1, 2):
+                t = 3 if gi == 1 else 2
+                p.setdefault("army", []).append([t, gi, 0])
+                converted += 1
+            else:
+                keep.append(g)
+        p["civs"] = keep
+        save_data()
+        await q.answer(f"⚡ {converted} نفر تبدیل شدن" if converted else "کسی برای تبدیل نبود", show_alert=True)
+        await show(q, army_text(p), army_kb(p))
         return
 
     if d.startswith("ros:"):
@@ -774,16 +793,14 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 nm = person_name(p, len(army) + ref)
                 gr = int(cv[ref]) if ref < len(cv) else 0
                 if gr in (1, 2):
-                    lu = legend_units(p)
                     tag = "🔵 کمیاب" if gr == 1 else "🟣 افسانه‌ای"
-                    rows_ = [[InlineKeyboardButton(
-                        f"{SOLDIER_ICON[t]} {lu[t]} {GRADE_LABELS[t][gr]}",
-                        callback_data=f"ros:mk:c:{ref}:{t}")] for t in range(4)]
-                    rows_.append([InlineKeyboardButton("⬅️ برگشت", callback_data="roster")])
-                    await show(q, f"🏠 {nm}\n{tag} — به کدوم نوع تبدیلش کنم؟", InlineKeyboardMarkup(rows_))
+                    await show(q, f"🏠 {nm}\n{tag} — آمادهٔ تبدیل به نظامی",
+                               InlineKeyboardMarkup([[InlineKeyboardButton(
+                                   "🔄 تبدیل به نظامی", callback_data=f"ros:mk:c:{ref}")],
+                                   [InlineKeyboardButton("⬅️ برگشت", callback_data="roster")]]))
                 else:
                     await show(q, f"🏠 {nm}\nمردم ساده — قابل تبدیل به سرباز نیست",
-                               InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ برگشت", callback_data="civl")]]))
+                               InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ برگشت", callback_data="roster")]]))
         elif act_ == "up":
             msg = upgrade_soldier(p, ref)
             save_data()
@@ -799,8 +816,11 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if ref >= len(cv):
                 await q.answer("این نفر پیدا نشد", show_alert=True)
                 return
-            t = int(parts[4]) if len(parts) > 4 else 3
-            gr = int(cv.pop(ref))
+            gr = int(cv[ref])
+            t = 3 if gr == 1 else (2 if gr == 2 else 3)
+            if len(parts) > 4:
+                t = int(parts[4])
+            cv.pop(ref)
             army.append([t, gr, 0])
             save_data()
             await q.answer(f"✅ {SOLDIER_TYPES[t]} {GRADE_LABELS[t][min(gr, 2)]} ساخته شد", show_alert=True)
