@@ -759,6 +759,12 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         for g in cv:
             gi = int(g)
             if gi in (1, 2):
+                c = 200_000 if gi == 1 else 800_000
+                if p["coins"] < c:
+                    keep.append(g)
+                    continue
+                p["coins"] -= c
+                p["spent"] += c
                 t = 3 if gi == 1 else 2
                 p.setdefault("army", []).append([t, gi, 0])
                 converted += 1
@@ -817,6 +823,12 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await q.answer("این نفر پیدا نشد", show_alert=True)
                 return
             gr = int(cv[ref])
+            conv_cost = 200_000 if gr == 1 else 800_000
+            if p["coins"] < conv_cost:
+                await q.answer(f"💰 پول کافی نداری — تبدیل {fmt(conv_cost)} سکه", show_alert=True)
+                return
+            p["coins"] -= conv_cost
+            p["spent"] += conv_cost
             t = 3 if gr == 1 else (2 if gr == 2 else 3)
             if len(parts) > 4:
                 t = int(parts[4])
