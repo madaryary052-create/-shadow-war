@@ -164,59 +164,6 @@ def settings_kb(p):
     ])
 
 
-def country_kb():
-    rows, row = [], []
-    for name in ORDER:
-        row.append(InlineKeyboardButton(f"{WORLD[name]['f']} {oldc(name)}",
-                                        callback_data=f"pick:{name}"))
-        if len(row) == 2:
-            rows.append(row)
-            row = []
-    if row:
-        rows.append(row)
-    return InlineKeyboardMarkup(rows)
-
-
-def miniapp_url():
-    env = os.environ.get("MINIAPP_URL")
-    if env and env.startswith("https://"):
-        return env
-    if os.path.exists(MINIAPP_FILE):
-        u = open(MINIAPP_FILE, encoding="utf-8").read().strip()
-        if u.startswith("https://"):
-            return u
-    return None
-
-
-def main_kb(private=False, is_owner=False):
-    rows = [
-        [InlineKeyboardButton("🏙 شهرها", callback_data="cities"),
-         InlineKeyboardButton("🏭 کارگاه‌ها", callback_data="sources")],
-        [InlineKeyboardButton("⚔️ ارتش", callback_data="army"),
-         InlineKeyboardButton("💰 مالیات", callback_data="tax")],
-        [InlineKeyboardButton("🌍 سرزمین و جنگ", callback_data="war"),
-         InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
-        [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
-         InlineKeyboardButton("🤝 اتحاد", callback_data="ally")],
-        [InlineKeyboardButton("🏠 خانه‌ها", callback_data="houses"),
-         InlineKeyboardButton("🛒 خرید همه", callback_data="buyall")],
-        [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall"),
-         InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
-        [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift"),
-         InlineKeyboardButton("📖 راهنما", url="https://t.me/Game1ion")],
-        [InlineKeyboardButton("🔄 تغییر کشور", callback_data="chgcountry")],
-    ]
-    url = miniapp_url()
-    if url and private:
-        rows.insert(0, [InlineKeyboardButton("📱 بازی کامل (مینی‌اپ)",
-                                             web_app=WebAppInfo(url=url))])
-    elif url:
-        rows.insert(0, [InlineKeyboardButton("📱 بازی کامل (مینی‌اپ)", url=url)])
-    if is_owner:
-        rows.append([InlineKeyboardButton("🛡 پنل مدیریت", callback_data="adminpanel")])
-    return InlineKeyboardMarkup(rows)
-
-
 def cities_kb(p):
     rows = []
     for i, (name, cost, inc) in enumerate(cities(p)):
