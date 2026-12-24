@@ -138,8 +138,7 @@ def main_kb(private=False, is_owner=False):
          InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
         [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
          InlineKeyboardButton("🤝 اتحاد", callback_data="ally")],
-        [InlineKeyboardButton("🏠 خانه‌ها", callback_data="houses"),
-         InlineKeyboardButton("🛒 خرید همه", callback_data="buyall")],
+        [InlineKeyboardButton("🏠 خانه‌ها", callback_data="houses")],
         [InlineKeyboardButton("⚙️ تنظیمات", callback_data="settings")],
     ]
     url = miniapp_url()
@@ -160,6 +159,7 @@ def settings_kb(p):
         [InlineKeyboardButton("✏️ تغییر نام", callback_data="rename"),
          InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
         [InlineKeyboardButton("🔄 تغییر کشور", callback_data="chgcountry")],
+        [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall")],
         [InlineKeyboardButton("بازگشت", callback_data="back")],
     ])
 
