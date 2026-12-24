@@ -507,23 +507,24 @@ def fmt(n):
 
 def panel_text(p):
     if not p["country"]:
-        return "برای شروع، کشورت را انتخاب کن:"
+        return "🌍 برای شروع، کشورت را انتخاب کن:"
     lines = [
-        f"⚔️ امپراتوری {oldc(p['country'])} {flag(p)}",
-        f"👤 {p.get('owner') or 'بدون نام'}",
-        "",
-        f"💰 سکه: {fmt(p['coins'])}",
-        f"📈 درآمد ساعتی: {fmt(city_income(p))}",
-        f"🏙 شهرها: {len(p['built'])} از {len(cities(p))}  |  🌍 {country_area(p):,} کیلومتر",
-        f"⚔️ قدرت ارتش: {army_power(p):,}",
-        f"👥 مردم: {total_people(p)}  |  🏠 خانه‌ها: {p.get('houses', 0)}",
-        f"💸 مالیات: {p['tax']}%",
+        f"<b>⚔️ امپراتوری {oldc(p['country'])} {flag(p)}</b>",
+        f"👤 {p.get('owner') or 'بدون نام'}  •  🏅 {rank_of(p['pop'])}",
+        "<blockquote>"
+        f"💰 سکه: <b>{fmt(p['coins'])}</b>\n"
+        f"📈 درآمد ساعتی: <b>{fmt(city_income(p))}</b>\n"
+        f"🏙 شهرها: <b>{len(p['built'])}</b> از {len(cities(p))}  •  🌍 {country_area(p):,} کیلومتر\n"
+        f"⚔️ قدرت ارتش: <b>{army_power(p):,}</b>\n"
+        f"👥 مردم: <b>{total_people(p)}</b>  •  🏠 خانه‌ها: <b>{p.get('houses', 0)}</b>\n"
+        f"💸 مالیات: <b>{p['tax']}%</b>"
+        "</blockquote>",
     ]
     bonus = int(royal_pct(p) * 100)
     if bonus:
-        lines.append(f"👑 پاداش پادشاه/اعظم: +{bonus}%")
+        lines.append(f"👑 پاداش پادشاه/اعظم: <b>+{bonus}%</b>")
     if p.get('ally_marriage'):
-        lines.append(f"💍 پادشاهی جدید: +{p['ally_marriage'].get('pct', 0)}%")
+        lines.append(f"💍 پادشاهی جدید: <b>+{p['ally_marriage'].get('pct', 0)}%</b>")
     return "\n".join(lines)
 
 
