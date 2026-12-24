@@ -256,6 +256,15 @@ def city_sources_kb(p, ci):
     return InlineKeyboardMarkup(rows)
 
 
+def houses_kb(p):
+    rows = []
+    for n in (5, 25, 50):
+        rows.append([InlineKeyboardButton(
+            f"🏠 خرید {n} خانه — {fmt(HOUSE_COST * n)}", callback_data=f"house:{n}")])
+    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    return InlineKeyboardMarkup(rows)
+
+
 def army_kb(p):
     rows = [[InlineKeyboardButton("⭐ افراد درجه‌دار", callback_data="elite")],
             [InlineKeyboardButton("🧑‍🤝‍🧑 مردم ارتش", callback_data="roster"),
@@ -680,19 +689,16 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if d == "houses":
-        await show(q, house_text(p), InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"🏗 خرید خانه — {fmt(HOUSE_COST)}", callback_data="house")],
-            [InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        await show(q, house_text(p), houses_kb(p))
         save_data()
         return
 
-    if d == "house":
-        msg = build_house(p)
+    if d.startswith("house:"):
+        n = int(d.split(":")[1])
+        msg = build_houses(p, n)
         save_data()
         await q.answer(msg[:190], show_alert=True)
-        await show(q, house_text(p), InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"🏗 خرید خانه — {fmt(HOUSE_COST)}", callback_data="house")],
-            [InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        await show(q, house_text(p), houses_kb(p))
         return
 
     if d == "roster" or d.startswith("roster:p:"):

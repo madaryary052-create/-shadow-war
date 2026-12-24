@@ -508,20 +508,24 @@ def fmt(n):
 def panel_text(p):
     if not p["country"]:
         return "برای شروع، کشورت را انتخاب کن:"
-    return "\n".join([
-        f"{flag(p)} کشور: {oldc(p['country'])} — 👤 {p.get('owner') or 'بدون نام'}",
-        f"🏙 مرکز: {p['name']}",
-        f"درجه | {rank_of(p['pop'])}",
-        f"جمعیت: {p['pop']:,}",
-        f"رضایت: {p['satisfaction']}% — رفاه: {p['welfare']}% — سلامت: {p['health']}%",
-        f"مالیات: {p['tax']}%",
-        f"شهرها: {len(p['built'])} از {len(cities(p))}",
-        f"🌍 مساحت: {country_area(p):,} کیلومتر مربع",
-        f"درآمد ساعتی: {fmt(city_income(p))} سکه",
-        f"💰 موجودی: {fmt(p['coins'])} سکه",
+    lines = [
+        f"⚔️ امپراتوری {oldc(p['country'])} {flag(p)}",
+        f"👤 {p.get('owner') or 'بدون نام'}",
+        "",
+        f"💰 سکه: {fmt(p['coins'])}",
+        f"📈 درآمد ساعتی: {fmt(city_income(p))}",
+        f"🏙 شهرها: {len(p['built'])} از {len(cities(p))}  |  🌍 {country_area(p):,} کیلومتر",
         f"⚔️ قدرت ارتش: {army_power(p):,}",
-        f"👑 پاداش پادشاه/اعظم: +{int(royal_pct(p)*100)}%" + (f" | 💍 +{p.get('ally_marriage',{}).get('pct',0)}%" if p.get('ally_marriage') else ""),
-    ])
+        f"👥 مردم: {total_people(p)}  |  🏠 خانه‌ها: {p.get('houses', 0)}",
+        f"💸 مالیات: {p['tax']}%",
+    ]
+    bonus = int(royal_pct(p) * 100)
+    if bonus:
+        lines.append(f"👑 پاداش پادشاه/اعظم: +{bonus}%")
+    if p.get('ally_marriage'):
+        lines.append(f"💍 پادشاهی جدید: +{p['ally_marriage'].get('pct', 0)}%")
+    return "\n".join(lines)
+
 
 def city_villages_text(p, ci):
     name, _, city_inc = cities(p)[ci]
@@ -1418,6 +1422,39 @@ def house_block_reason(p):
     if lim is not None and p.get("houses", 0) >= lim:
         return (f"⚠️ ظرفیت خانه‌ها پر شد ({p.get('houses', 0)} از {lim}) — اول شهر بعدی رو بساز!")
     return ""
+
+
+def build_houses(p, n=1):
+    """خرید n خانه پشت سر هم؛ برمی‌گرداند متن خلاصه."""
+    n = int(n)
+    done, spent = 0, 0
+    rare_n, leg_n = 0, 0
+    first_err = ""
+    for _ in range(n):
+        why = house_block_reason(p)
+        if why:
+            first_err = why
+            break
+        if p["coins"] < HOUSE_COST:
+            first_err = f"💰 پول کافی نداری (هر خانه {fmt(HOUSE_COST)})"
+            break
+        before = p["coins"]
+        msg = build_house(p)
+        done += 1
+        spent += before - p["coins"]
+        for line in msg.split("\n"):
+            if line.startswith("🎉"):
+                rare_n += line.count("🔵")
+                leg_n += line.count("🟣")
+    out = []
+    if done:
+        out.append(f"🏠 {done} خانه ساخته شد  |  💸 {fmt(spent)}")
+        out.append(f"🏘 مردم غیرنظامی: {count_civs(p)}  |  🪖 سرباز: {len(p.get('army') or [])}")
+    if rare_n or leg_n:
+        out.append(f"🎉 درجه‌دارها: 🔵 کمیاب {rare_n}  |  🟣 افسانه‌ای {leg_n}")
+    if first_err:
+        out.append(first_err)
+    return "\n".join(out) if out else first_err
 
 
 def count_civs(p, grade=None):
