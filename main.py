@@ -462,7 +462,7 @@ async def panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         print("panel_cmd error:", repr(e), flush=True)
         try:
-            await update.message.reply_text("یه خطا پیش اومد، دوباره بزن پنل.")
+            await update.message.reply_text("یه خطا پیش اومد: " + str(e)[:150])
         except Exception:
             pass
 
