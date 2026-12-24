@@ -1051,10 +1051,17 @@ def people_text(p):
 def people_kb(p):
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
     pool = gen_people(p)
+    pe0 = p.get("people") or {}
+    taken = {}
+    for r, ic in (("king", "👑"), ("queen", "👸"), ("great", "⭐")):
+        x = pe0.get(r)
+        if x:
+            taken[(x.get("n"), x.get("pow"))] = ic
     rows, row = [], []
     for i, per in enumerate(pool):
+        mark = taken.get((per["n"], per["pow"]), "")
         row.append(InlineKeyboardButton(
-            f"{GRADE_ICON[per['grade']]} {per['n']}", callback_data=f"ppl:v:{i}"))
+            f"{mark or GRADE_ICON[per['grade']]} {per['n']}", callback_data=f"ppl:v:{i}"))
         if len(row) == 2:
             rows.append(row)
             row = []

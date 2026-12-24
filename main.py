@@ -131,13 +131,70 @@ def miniapp_url():
 def main_kb(private=False, is_owner=False):
     rows = [
         [InlineKeyboardButton("🏙 شهرها", callback_data="cities"),
-         InlineKeyboardButton("🏘 روستاها", callback_data="villages")],
-        [InlineKeyboardButton("🏭 کارگاه‌ها", callback_data="sources"),
-         InlineKeyboardButton("⚔️ ارتش", callback_data="army")],
-        [InlineKeyboardButton("💰 مالیات", callback_data="tax"),
-         InlineKeyboardButton("🏛 پایتخت", callback_data="capital")],
-        [InlineKeyboardButton("📊 آمار", callback_data="stats"),
-         InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="refresh")],
+         InlineKeyboardButton("🏭 کارگاه‌ها", callback_data="sources")],
+        [InlineKeyboardButton("⚔️ ارتش", callback_data="army"),
+         InlineKeyboardButton("💰 مالیات", callback_data="tax")],
+        [InlineKeyboardButton("🌍 سرزمین و جنگ", callback_data="war"),
+         InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
+        [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
+         InlineKeyboardButton("🤝 اتحاد", callback_data="ally")],
+        [InlineKeyboardButton("🏠 خانه‌ها", callback_data="houses"),
+         InlineKeyboardButton("🪖 مردم ارتش", callback_data="roster")],
+        [InlineKeyboardButton("⚙️ تنظیمات", callback_data="settings")],
+    ]
+    url = miniapp_url()
+    top = []
+    if url and private:
+        top.append(InlineKeyboardButton("📱 بازی کامل (مینی‌اپ)", web_app=WebAppInfo(url=url)))
+    elif url:
+        top.append(InlineKeyboardButton("📱 بازی کامل (مینی‌اپ)", url=url))
+    top.append(InlineKeyboardButton("📖 راهنما", url="https://t.me/Game1ion"))
+    rows.insert(0, top)
+    if is_owner:
+        rows.append([InlineKeyboardButton("🛡 پنل مدیریت", callback_data="adminpanel")])
+    return InlineKeyboardMarkup(rows)
+
+
+def settings_kb(p):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("✏️ تغییر نام", callback_data="rename"),
+         InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
+        [InlineKeyboardButton("🔄 تغییر کشور", callback_data="chgcountry")],
+        [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall")],
+        [InlineKeyboardButton("بازگشت", callback_data="back")],
+    ])
+
+
+def country_kb():
+    rows, row = [], []
+    for name in ORDER:
+        row.append(InlineKeyboardButton(f"{WORLD[name]['f']} {oldc(name)}",
+                                        callback_data=f"pick:{name}"))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    return InlineKeyboardMarkup(rows)
+
+
+def miniapp_url():
+    env = os.environ.get("MINIAPP_URL")
+    if env and env.startswith("https://"):
+        return env
+    if os.path.exists(MINIAPP_FILE):
+        u = open(MINIAPP_FILE, encoding="utf-8").read().strip()
+        if u.startswith("https://"):
+            return u
+    return None
+
+
+def main_kb(private=False, is_owner=False):
+    rows = [
+        [InlineKeyboardButton("🏙 شهرها", callback_data="cities"),
+         InlineKeyboardButton("🏭 کارگاه‌ها", callback_data="sources")],
+        [InlineKeyboardButton("⚔️ ارتش", callback_data="army"),
+         InlineKeyboardButton("💰 مالیات", callback_data="tax")],
         [InlineKeyboardButton("🌍 سرزمین و جنگ", callback_data="war"),
          InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
         [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
@@ -165,7 +222,7 @@ def cities_kb(p):
     rows = []
     for i, (name, cost, inc) in enumerate(cities(p)):
         if i in p["built"]:
-            rows.append([InlineKeyboardButton(f"✅ {name} — ساخته شد", callback_data="noop")])
+            rows.append([InlineKeyboardButton(f"✅ {name} — روستاها", callback_data=f"vil:{i}")])
         elif city_locked(p, i):
             rows.append([InlineKeyboardButton(
                 f"🔒 {name} — {fmt(cost)} (قفل)", callback_data=f"build:{i}")])
@@ -242,9 +299,7 @@ def houses_kb(p):
 
 
 def army_kb(p):
-    rows = [[InlineKeyboardButton("⭐ افراد درجه‌دار", callback_data="elite")],
-            [InlineKeyboardButton("🧑‍🤝‍🧑 مردم ارتش", callback_data="roster"),
-             InlineKeyboardButton("👥 مردم", callback_data="civl")],
+    rows = [[InlineKeyboardButton("🧑‍🤝‍🧑 مردم ارتش", callback_data="roster")],
             [InlineKeyboardButton("🏆 برترین‌های ارتش", callback_data="toparmy")],
             [InlineKeyboardButton("بازگشت", callback_data="back")]]
     return InlineKeyboardMarkup(rows)
@@ -701,8 +756,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             nav.append(InlineKeyboardButton("بعدی ➡️", callback_data=f"roster:p:{page + 1}"))
         if nav:
             kb.append(nav)
-        kb.append([InlineKeyboardButton("👥 مردم", callback_data="civl"),
-                   InlineKeyboardButton("بازگشت", callback_data="army")])
+        kb.append([InlineKeyboardButton("بازگشت", callback_data="army")])
         await show(q, roster_text(p) + f"\nصفحهٔ {page + 1} از {pages}", InlineKeyboardMarkup(kb))
         return
 
@@ -785,6 +839,15 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [[InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="war")],
              [InlineKeyboardButton("بازگشت", callback_data="back")]]))
         save_data()
+        return
+
+    if d == "settings":
+        await show(q, "⚙️ تنظیمات\n────────────\n\n"
+                      "✏️ تغییر نام کشور\n"
+                      "🎁 کد هدیه\n"
+                      "🔄 تغییر کشور (همه چیز از اول می‌ره)\n"
+                      "🛒 خرید همه\n",
+                   settings_kb(p))
         return
 
     if d == "chgcountry":
