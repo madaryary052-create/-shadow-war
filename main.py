@@ -388,12 +388,18 @@ def new_panel_message(msg, uid):
 
 
 async def cleanup_old_panel(context, uid, chat_id):
+    """همهٔ پیام‌های پنل قبلی این کاربر را پاک می‌کند."""
+    ids = [mid for mid, owner in list(PANELS.items()) if owner == str(uid)]
     old = LAST_PANEL.get(str(uid))
-    if old and old[0] == chat_id:
+    if old and str(old[1]) not in ids:
+        ids.append(str(old[1]))
+    for mid in ids:
         try:
-            await context.bot.delete_message(old[0], old[1])
+            await context.bot.delete_message(chat_id, int(mid))
         except Exception:
             pass
+        PANELS.pop(mid, None)
+    save_panels()
 
 
 WELCOME_TEXT = (
@@ -458,14 +464,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if fresh:
         await update.message.reply_text(WELCOME_TEXT, parse_mode="HTML",
                                         reply_markup=welcome_kb(private, uid == OWNER_ID))
-    await cleanup_old_panel(context, uid, update.effective_chat.id)
     try:
         msg = await update.message.reply_text(
             panel_text(p), parse_mode="HTML", reply_markup=main_kb(private, uid == OWNER_ID))
     except BadRequest:
         msg = await update.message.reply_text(
             panel_text(p), reply_markup=main_kb(private, uid == OWNER_ID))
-    LAST_PANEL[str(uid)] = (msg.chat_id, msg.message_id)
     new_panel_message(msg, uid)
 
 
@@ -493,7 +497,6 @@ async def _panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not p["country"]:
         await update.message.reply_text("اول کشورت رو انتخاب کن:", reply_markup=country_kb())
         return
-    await cleanup_old_panel(context, uid, update.effective_chat.id)
     try:
         msg = await update.message.reply_text(
             panel_text(p), parse_mode="HTML",
@@ -501,11 +504,6 @@ async def _panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except BadRequest:
         msg = await update.message.reply_text(
             panel_text(p), reply_markup=main_kb(update.effective_chat.type == "private", uid == OWNER_ID))
-    LAST_PANEL[str(uid)] = (msg.chat_id, msg.message_id)
-    try:
-        await update.message.delete()
-    except Exception:
-        pass
     new_panel_message(msg, uid)
 
 
@@ -1572,7 +1570,7 @@ def main():
         filters.TEXT & filters.Regex(r"^\s*همکاری\s*$") & filters.REPLY, coop_reply_cmd))
     app.add_handler(MessageHandler(filters.Document.ALL, restore_doc))
     app.add_handler(MessageHandler(
-        filters.TEXT & filters.Regex(r"^\s*[/]?(پنل بازی|پنل|بازی|پایتخت|کشورم)[\s.!؟]*$"), panel_cmd))
+        filters.TEXT & filters.Regex(r"^\s*[/]?(پلن)[\s.!؟]*$"), panel_cmd))
     app.add_handler(MessageHandler(
         filters.TEXT & filters.Regex(r"^\s*حمله\s*$") & filters.REPLY, attack_cmd))
     app.add_handler(CallbackQueryHandler(on_button))
