@@ -160,7 +160,6 @@ def settings_kb(p):
         [InlineKeyboardButton("✏️ تغییر نام", callback_data="rename"),
          InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
         [InlineKeyboardButton("🔄 تغییر کشور", callback_data="chgcountry")],
-        [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall")],
         [InlineKeyboardButton("بازگشت", callback_data="back")],
     ])
 
@@ -380,9 +379,21 @@ async def show(q, text, kb):
 
 
 # ---------------- هندلرها ----------------
+LAST_PANEL = {}
+
+
 def new_panel_message(msg, uid):
     PANELS[str(msg.message_id)] = str(uid)
     save_panels()
+
+
+async def cleanup_old_panel(context, uid, chat_id):
+    old = LAST_PANEL.get(str(uid))
+    if old and old[0] == chat_id:
+        try:
+            await context.bot.delete_message(old[0], old[1])
+        except Exception:
+            pass
 
 
 WELCOME_TEXT = (
@@ -447,12 +458,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if fresh:
         await update.message.reply_text(WELCOME_TEXT, parse_mode="HTML",
                                         reply_markup=welcome_kb(private, uid == OWNER_ID))
+    await cleanup_old_panel(context, uid, update.effective_chat.id)
     try:
         msg = await update.message.reply_text(
             panel_text(p), parse_mode="HTML", reply_markup=main_kb(private, uid == OWNER_ID))
     except BadRequest:
         msg = await update.message.reply_text(
             panel_text(p), reply_markup=main_kb(private, uid == OWNER_ID))
+    LAST_PANEL[str(uid)] = (msg.chat_id, msg.message_id)
     new_panel_message(msg, uid)
 
 
@@ -480,6 +493,7 @@ async def _panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not p["country"]:
         await update.message.reply_text("اول کشورت رو انتخاب کن:", reply_markup=country_kb())
         return
+    await cleanup_old_panel(context, uid, update.effective_chat.id)
     try:
         msg = await update.message.reply_text(
             panel_text(p), parse_mode="HTML",
@@ -487,6 +501,11 @@ async def _panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except BadRequest:
         msg = await update.message.reply_text(
             panel_text(p), reply_markup=main_kb(update.effective_chat.type == "private", uid == OWNER_ID))
+    LAST_PANEL[str(uid)] = (msg.chat_id, msg.message_id)
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     new_panel_message(msg, uid)
 
 
@@ -854,8 +873,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await show(q, "⚙️ تنظیمات\n────────────\n\n"
                       "✏️ تغییر نام کشور\n"
                       "🎁 کد هدیه\n"
-                      "🔄 تغییر کشور (همه چیز از اول می‌ره)\n"
-                      "🛒 خرید همه\n",
+                      "🔄 تغییر کشور (همه چیز از اول می‌ره)\n",
                    settings_kb(p))
         return
 
