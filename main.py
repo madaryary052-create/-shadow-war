@@ -482,11 +482,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if d == "cities":
-        text = ("🏙 شهرهای کشور — از ارزان به گران، هرچی گران‌تر پرسودتر\n"
-                f"شهرهای تو: {len(p['built'])} از {len(cities(p))}\n"
-                f"درآمد ساعتی: {fmt(city_income(p))} سکه\n"
-                f"💰 موجودی: {fmt(p['coins'])} سکه")
-        await show(q, text, cities_kb(p))
+        await show(q, cities_text(p), cities_kb(p))
         save_data()
         return
 
@@ -516,7 +512,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if d == "villages":
-        text = ("🏘 روستاها\nهر شهر سه روستا دارد.\n\n" + panel_text(p))
+        text = ("🏘 روستاها\n────────────\n\n👇 شهرت رو انتخاب کن تا روستاهاش رو ببینی\n"
+                f"📈 درآمد ساعتی: {fmt(city_income(p))}\n💵 موجودی: {fmt(p['coins'])} سکه")
         await show(q, text, villages_kb(p))
         save_data()
         return

@@ -527,27 +527,48 @@ def panel_text(p):
     return "\n".join(lines)
 
 
+def cities_text(p):
+    lines = ["🏙 شهرهای " + oldc(p.get("country") or ""), "────────────", ""]
+    for i, (name, cost, inc) in enumerate(cities(p)):
+        if i in p["built"]:
+            lines.append(f"✅ {name}  •  📈 {fmt(inc)}")
+        elif city_locked(p, i):
+            lines.append(f"🔒 {name}  •  🔒 قفل (اول شهر قبلی)")
+        else:
+            lines.append(f"🏗 {name}  •  💰 {fmt(cost)}")
+            lines.append(f"   📈 درآمد: {fmt(inc)} در ساعت")
+    lines += ["────────────", f"💵 موجودی: {fmt(p['coins'])} سکه"]
+    return "\n".join(lines)
+
+
 def city_villages_text(p, ci):
     name, _, city_inc = cities(p)[ci]
     bought = p["villages"].get(str(ci), [])
-    lines = [f"🏘 روستاهای {name}", f"درآمد شهر: {fmt(city_inc)} در ساعت", ""]
+    lines = [f"🏘 روستاهای {name}", "────────────", ""]
     for vi in range(3):
         vn, price, inc = village_info(p, ci, vi)
-        mark = "✅" if vi in bought else "▫️"
-        lines.append(f"{mark} {vn} — {fmt(price)} (ساعتی {fmt(inc)})")
-    lines += ["", f"💰 موجودی: {fmt(p['coins'])} سکه"]
+        mark = "✅" if vi in bought else "🏗"
+        lines.append(f"{mark} {vn}")
+        lines.append(f"   💰 {fmt(price)}  •  📈 {fmt(inc)} در ساعت")
+    lines += ["────────────", f"📈 درآمد شهر: {fmt(city_inc)} در ساعت",
+              f"💵 موجودی: {fmt(p['coins'])} سکه"]
     return "\n".join(lines)
+
 
 def city_sources_text(p, ci):
     name = cities(p)[ci][0]
-    lines = [f"🏭 منابع درآمد {name}", ""]
+    lines = [f"🏭 کارگاه‌های {name}", "────────────", ""]
     for si, sname in enumerate(source_names(p)):
         lvl = source_level(p, ci, si)
         inc = lvl * SOURCE_INCOME_PER_LEVEL
-        nxt = "MAX" if lvl >= SOURCE_MAX_LEVEL else fmt(source_cost(lvl))
-        lines.append(f"{sname}: لول {lvl} از {SOURCE_MAX_LEVEL} — درآمد {fmt(inc)} — ارتقا: {nxt}")
-    lines += ["", f"💰 موجودی: {fmt(p['coins'])} سکه"]
+        bar = "▰" * lvl + "▱" * (SOURCE_MAX_LEVEL - lvl)
+        nxt = "MAX 🔝" if lvl >= SOURCE_MAX_LEVEL else fmt(source_cost(lvl))
+        lines.append(f"🔧 {sname}  •  لول {lvl}")
+        lines.append(f"   {bar}  📈 {fmt(inc)} در ساعت")
+        lines.append(f"   ⬆️ ارتقا: {nxt}")
+    lines += ["────────────", f"💵 موجودی: {fmt(p['coins'])} سکه"]
     return "\n".join(lines)
+
 
 def army_text(p):
     lines = [f"⚔️ ارتش {oldc(p['country'])} {flag(p)}", ""]
@@ -579,31 +600,32 @@ def army_text(p):
 
 
 def war_text(p):
-    lines = [f"🌍 سرزمین {oldc(p['country'])} {flag(p)}", "",
-             f"مساحت: {country_area(p):,} کیلومتر مربع",
+    lines = [f"🌍 سرزمین {oldc(p['country'])} {flag(p)}", "────────────", "",
+             f"🗺 مساحت: {country_area(p):,} کیلومتر مربع",
              f"⚔️ قدرت ارتش: {army_power(p):,}", ""]
     if p.get("holds"):
-        lines.append("🚩 بخش‌های اشغال‌شده توسط تو:")
+        lines.append("🚩 بخش‌های اشغال‌شدهٔ تو:")
         for h in p["holds"]:
-            lines.append(f"  • {parcel_name(h['country'], h['ci'], h.get('vi', -1))} "
-                         f"(از {DATA.get(str(h['from']), {}).get('owner') or 'بدون نام'})")
+            lines.append(f"   • {parcel_name(h['country'], h['ci'], h.get('vi', -1))}"
+                         f"  از {DATA.get(str(h['from']), {}).get('owner') or 'بدون نام'}")
         lines.append("")
     else:
         lines.append("🚩 بخش اشغال‌شده‌ای نداری.")
     if p.get("lost"):
         lines.append("💔 بخش‌های از دست رفته:")
         for l in p["lost"]:
-            lines.append(f"  • {parcel_name(l['country'], l['ci'], l.get('vi', -1))} "
-                         f"(دست {DATA.get(str(l['by']), {}).get('owner') or 'بدون نام'})")
+            lines.append(f"   • {parcel_name(l['country'], l['ci'], l.get('vi', -1))}"
+                         f"  دست {DATA.get(str(l['by']), {}).get('owner') or 'بدون نام'}")
         lines.append("")
     else:
         lines.append("💔 چیزی از دست ندادی.")
     ready = max(0, int(ATTACK_COOLDOWN - (time.time() - p.get("last_attack", 0))))
     if ready > 0:
-        lines.append(f"⏳ حمله بعدی: {ready // 60 + 1} دقیقه دیگر")
-    lines += ["", "برای حمله: روی پیام حریف ریپلای کن و بنویس «حمله»",
-              "هرکس ارتش قوی‌تری داشته باشد برنده است و بخشی از سرزمین، پول و نیروهای بازنده را می‌برد."]
+        lines.append(f"⏳ حملهٔ بعدی: {ready // 60 + 1} دقیقه دیگر")
+    lines += ["────────────", "⚔️ حمله: روی پیام حریف ریپلای کن و بنویس «حمله»",
+              "🤝 همکاری: با هم‌پیمانت روی پیام هدف ریپلای کن و بنویس «همکاری»"]
     return "\n".join(lines)
+
 
 def _decimate(p, div):
     """بخشی از سربازهای بازنده را حذف می‌کند."""
@@ -1011,19 +1033,17 @@ def marriage_pct(p):
 def people_text(p):
     pool = gen_people(p)
     if not p.get("built"):
-        return "👥 مردم سرزمین\n\nاول باید یک شهر بسازی تا مردم سرزمین پیدا شن."
+        return "👥 مردم سرزمین\n────────────\n\n🏙 اول باید یک شهر بسازی تا مردم سرزمین پیدا شن."
     pe = p.get("people") or {}
-    lines = ["👥 مردم سرزمین", ""]
-    for role, icon in (("king", "👑"), ("queen", "👸"), ("great", "⭐")):
+    lines = ["👥 مردم سرزمین", "────────────", ""]
+    for role, icon, title in (("king", "👑", "پادشاه"), ("queen", "👸", "ملکه"), ("great", "⭐", "اعظم")):
         per = pe.get(role)
         if per:
-            lines.append(f"{icon} { 'پادشاه' if role=='king' else ('ملکه' if role=='queen' else 'اعظم') }: "
-                         f"{per['n']} — {per['grade']} — قدرت {per['pow']}")
+            lines.append(f"{icon} {title}: {per['n']}  •  {per['grade']}  •  ⚡ {per['pow']}")
     if not any(pe.get(r) for r in ("king", "queen", "great")):
         lines.append("هنوز کسی رو انتخاب نکردی.")
-    pct = int(royal_pct(p) * 100)
-    lines += ["", f"📈 پاداش فعلی (درآمد و تجهیزات): +{pct}%", "",
-              "روی هر اسم بزن تا مشخصات و کارش رو ببینی و انتخاب کنی:"]
+    lines += ["", f"📈 پاداش فعلی: +{int(royal_pct(p) * 100)}%  (درآمد و تجهیزات)", "",
+              "👇 روی هر اسم بزن تا مشخصاتش رو ببینی و انتخاب کنی"]
     return "\n".join(lines)
 
 
@@ -1535,33 +1555,28 @@ def dismiss_soldier(p, idx):
 
 
 def house_text(p):
+    lim = house_limit(p)
     return "\n".join([
-        "🏠 خانه‌ها",
-        "",
-        f"خانه‌ها: {p.get('houses', 0)}",
-        f"🧑‍🤝‍🧑 کل مردم: {total_people(p)}",
+        "🏠 خانه‌ها", "────────────", "",
+        f"🏠 ساخته‌شده: {p.get('houses', 0)}  •  " + ("♾ بی‌نهایت" if lim is None else f"سقف {lim}"),
+        f"👥 کل مردم: {total_people(p)}",
         f"🏘 غیرنظامی: {count_civs(p)}",
+        f"🔵 کمیاب: {count_civs(p, 1)}",
+        f"🟣 افسانه‌ای: {count_civs(p, 2)}",
         f"🪖 سرباز: {len(p.get('army') or [])}",
         "",
-        ("سقف خانه‌ها: بی‌نهایت" if house_limit(p) is None
-         else f"سقف خانه‌ها: {p.get('houses', 0)} از {house_limit(p)}"),
-        f"قیمت هر خانه: {fmt(HOUSE_COST)}",
-        "هر خانه ۴ نفر مردم اضافه می‌کند؛ همه غیرنظامی‌اند و درجه‌شون شانسیه.",
-        "درجهٔ هر نفر (ساده / کمیاب / افسانه‌ای) هم شانسی است و به خوبی و امنیت کشور بستگی دارد.",
+        f"💵 قیمت هر خانه: {fmt(HOUSE_COST)}",
         f"💰 موجودی: {fmt(p['coins'])} سکه",
     ])
 
 
 def elite_text(p):
-    c1 = count_civs(p, 1)
-    c2 = count_civs(p, 2)
     return "\n".join([
-        "⭐ افراد درجه‌دار",
+        "⭐ افراد درجه‌دار", "────────────", "",
+        f"🔵 کمیاب: {count_civs(p, 1)} نفر",
+        f"🟣 افسانه‌ای: {count_civs(p, 2)} نفر",
         "",
-        f"🔵 کمیاب: {c1} نفر",
-        f"🟣 افسانه‌ای: {c2} نفر",
-        "",
-        "این افراد را می‌توانی به سرباز، کمان‌دار یا اسب‌سوار تبدیل کنی:",
+        "👇 یک درجه رو انتخاب کن تا به نظامی تبدیلش کنی",
     ])
 
 
@@ -1598,14 +1613,20 @@ def people_simple_page(p, page, size=20):
 
 
 def people_simple_text(p):
-    return (f"👥 مردم سرزمین: {count_civs(p, 0)} نفر عادی\n"
-            f"🪖 سربازها: {len(p.get('army') or [])} | 🔵 کمیاب: {count_civs(p, 1)} | 🟣 افسانه‌ای: {count_civs(p, 2)}")
+    return "\n".join([
+        "👥 مردم سرزمین", "────────────", "",
+        f"🏠 مردم ساده: {count_civs(p, 0)} نفر",
+        f"👥 کل مردم: {total_people(p)}",
+    ])
 
 
 def roster_text(p):
-    return (f"🪖 مردم ارتش (سربازها و قابل‌تبدیل‌ها)\n"
-            f"🪖 سرباز: {len(p.get('army') or [])} | 🔵 کمیاب: {count_civs(p, 1)} | 🟣 افسانه‌ای: {count_civs(p, 2)}\n"
-            f"⚔️ قدرت ارتش: {army_power(p):,}")
+    return "\n".join([
+        "🪖 مردم ارتش", "────────────", "",
+        f"🪖 سرباز: {len(p.get('army') or [])}",
+        f"🔵 کمیاب: {count_civs(p, 1)}  •  🟣 افسانه‌ای: {count_civs(p, 2)}",
+        f"⚔️ قدرت ارتش: {army_power(p):,}",
+    ])
 
 
 def world_players(limit=30):
