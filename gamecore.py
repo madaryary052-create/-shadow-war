@@ -4,6 +4,7 @@
 import json
 import os
 import time
+import html as _htmlmod
 
 from world import WORLD, ORDER
 
@@ -510,7 +511,7 @@ def panel_text(p):
         return "🌍 برای شروع، کشورت را انتخاب کن:"
     lines = [
         f"<b>⚔️ امپراتوری {oldc(p['country'])} {flag(p)}</b>",
-        f"👤 {p.get('owner') or 'بدون نام'}  •  🏅 {rank_of(p['pop'])}",
+        f"👤 {_htmlmod.escape(p.get('owner') or 'بدون نام')}  •  🏅 {rank_of(p['pop'])}",
         "<blockquote>"
         f"💰 سکه: <b>{fmt(p['coins'])}</b>\n"
         f"📈 درآمد ساعتی: <b>{fmt(city_income(p))}</b>\n"

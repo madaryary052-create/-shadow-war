@@ -429,7 +429,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     reload()
     uid = update.effective_user.id
     p = get_player(uid)
-    p["owner"] = esc(update.effective_user.first_name or "")
+    p["owner"] = update.effective_user.first_name or ""
     accrue(p)
     save_data()
     if is_banned(p):
@@ -447,8 +447,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if fresh:
         await update.message.reply_text(WELCOME_TEXT, parse_mode="HTML",
                                         reply_markup=welcome_kb(private, uid == OWNER_ID))
-    msg = await update.message.reply_text(
-        panel_text(p), parse_mode="HTML", reply_markup=main_kb(private, uid == OWNER_ID))
+    try:
+        msg = await update.message.reply_text(
+            panel_text(p), parse_mode="HTML", reply_markup=main_kb(private, uid == OWNER_ID))
+    except BadRequest:
+        msg = await update.message.reply_text(
+            panel_text(p), reply_markup=main_kb(private, uid == OWNER_ID))
     new_panel_message(msg, uid)
 
 
@@ -467,7 +471,7 @@ async def _panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     reload()
     uid = update.effective_user.id
     p = get_player(uid)
-    p["owner"] = esc(update.effective_user.first_name or "")
+    p["owner"] = update.effective_user.first_name or ""
     accrue(p)
     save_data()
     if is_banned(p):
@@ -476,8 +480,13 @@ async def _panel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not p["country"]:
         await update.message.reply_text("اول کشورت رو انتخاب کن:", reply_markup=country_kb())
         return
-    msg = await update.message.reply_text(
-        panel_text(p), parse_mode="HTML", reply_markup=main_kb(update.effective_chat.type == "private", uid == OWNER_ID))
+    try:
+        msg = await update.message.reply_text(
+            panel_text(p), parse_mode="HTML",
+            reply_markup=main_kb(update.effective_chat.type == "private", uid == OWNER_ID))
+    except BadRequest:
+        msg = await update.message.reply_text(
+            panel_text(p), reply_markup=main_kb(update.effective_chat.type == "private", uid == OWNER_ID))
     new_panel_message(msg, uid)
 
 
@@ -864,7 +873,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         nm = p.get("owner") or (q.from_user.first_name or "")
         p.clear()
         p.update(new_player())
-        p["owner"] = esc(nm)
+        p["owner"] = nm
         DATA[str(uid)] = p
         DIRTY.add(str(uid))
         save_data()
@@ -1397,7 +1406,7 @@ async def name_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "اسمت رو بعد از دستور بنویس، مثل:\n/name نیترو")
         return
     new_name = " ".join(context.args).strip()[:20]
-    p["owner"] = esc(new_name)
+    p["owner"] = new_name
     save_data()
     await update.message.reply_text(f"✅ اسمت شد: {new_name}")
 
