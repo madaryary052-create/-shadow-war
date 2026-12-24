@@ -148,6 +148,7 @@ def main_kb(private=False, is_owner=False):
          InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
         [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift"),
          InlineKeyboardButton("📖 راهنما", url="https://t.me/Game1ion")],
+        [InlineKeyboardButton("🔄 تغییر کشور", callback_data="chgcountry")],
     ]
     url = miniapp_url()
     if url and private:
@@ -180,6 +181,7 @@ def _old_main_kb():
          InlineKeyboardButton("✏️ تغییر نام", callback_data="rename")],
         [InlineKeyboardButton("🎁 کد هدیه", callback_data="gift"),
          InlineKeyboardButton("📖 راهنما", url="https://t.me/Game1ion")],
+        [InlineKeyboardButton("🔄 تغییر کشور", callback_data="chgcountry")],
     ])
 
 
@@ -334,6 +336,46 @@ def new_panel_message(msg, uid):
     save_panels()
 
 
+WELCOME_TEXT = (
+    "⚔️ <b>ربات سرگرمی SHADOW EMPIRE WAR</b>\n"
+    "\n"
+    "🗺 یه امپراتوری برای خودت بساز — از صفر تا فتح سرزمین!\n"
+    "\n"
+    "🏙 <b>شهر و روستا و کارگاه بساز</b> و درآمد ساعتی بگیر\n"
+    "🏠 <b>خانه بساز</b> تا مردم زیاد شن؛ مردم کمیاب و افسانه‌ای استخدام کن\n"
+    "🪖 <b>ارتش افسانه‌ای:</b> سرباز، سواره، کمان‌دار، نیزه‌دار — ارتقا تا ۵\n"
+    "👑 <b>پادشاه و ملکه و اعظم</b> انتخاب کن: تا ۳۵٪ درآمد بیشتر\n"
+    "🤝 <b>اتحاد ببند</b>، فرزندان را ازدواج بده و پادشاهی جدید بساز\n"
+    "⚔️ با ریپلای <b>«حمله»</b> و <b>«همکاری»</b> به بقیه حمله کن و غنیمت بگیر\n"
+    "\n"
+    "✨ <b>چرا ما؟</b>\n"
+    "⚡ پاسخگویی سریع\n"
+    "🆕 آپدیت‌های جدید هر هفته\n"
+    "🏆 جدول برترین‌ها و رقابت با بقیه\n"
+    "🆓 کاملاً رایگان\n"
+    "\n"
+    "🎁 هدیهٔ شروع: ۵ میلیون سکه!\n"
+    "کافیه روی «شروع بازی» بزنی تا کشورت رو انتخاب کنی 👇"
+)
+
+
+def welcome_kb(private=True, is_owner=False):
+    rows = []
+    url = miniapp_url()
+    if private and url:
+        rows.append([InlineKeyboardButton("📱 شروع بازی (مینی‌اپ)",
+                                          web_app=WebAppInfo(url=url))])
+    elif url:
+        rows.append([InlineKeyboardButton("📱 شروع بازی (مینی‌اپ)", url=url)])
+    rows.append([InlineKeyboardButton("➕ افزودن من به گروه",
+                                      url="https://t.me/ShadowEmpireWarBot?startgroup=true")])
+    rows.append([InlineKeyboardButton("🏰 کانال بازی", url="https://t.me/Game1ion")])
+    rows.append([InlineKeyboardButton("📖 راهنمای کامل", url="https://t.me/Game1ion")])
+    if is_owner:
+        rows.append([InlineKeyboardButton("🛡 پنل مدیریت", callback_data="adminpanel")])
+    return InlineKeyboardMarkup(rows)
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     reload()
     uid = update.effective_user.id
@@ -344,16 +386,20 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if is_banned(p):
         await update.message.reply_text(ban_text(p))
         return
-    if not p["country"]:
-        await update.message.reply_text(
-            f"🕹 خوش آمدی!\n{fmt(START_MONEY)} سکه هدیه گرفتی 🎁\n\n"
-            "اول کشورت رو انتخاب کن:", reply_markup=country_kb())
+    private = update.effective_chat.type == "private"
+    fresh_start = context.args and context.args[0].startswith("fresh")
+    if not p["country"] or fresh_start:
+        await update.message.reply_text(WELCOME_TEXT, parse_mode="HTML",
+                                        reply_markup=welcome_kb(private, uid == OWNER_ID))
+        if not p["country"]:
+            await update.message.reply_text("اول کشورت رو انتخاب کن:", reply_markup=country_kb())
         return
     fresh = (not p["built"] and p["coins"] <= START_MONEY and p["pop"] == 0)
-    hello = "خوش آمدی! شهر بساز، روستا و کارگاه بگیر، ارتش بساز."
-    text = (hello + "\n\n" + panel_text(p)) if fresh else panel_text(p)
+    if fresh:
+        await update.message.reply_text(WELCOME_TEXT, parse_mode="HTML",
+                                        reply_markup=welcome_kb(private, uid == OWNER_ID))
     msg = await update.message.reply_text(
-        text, reply_markup=main_kb(update.effective_chat.type == "private", uid == OWNER_ID))
+        panel_text(p), reply_markup=main_kb(private, uid == OWNER_ID))
     new_panel_message(msg, uid)
 
 
@@ -751,6 +797,28 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [[InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="war")],
              [InlineKeyboardButton("بازگشت", callback_data="back")]]))
         save_data()
+        return
+
+    if d == "chgcountry":
+        await show(q, "🔄 تغییر کشور\n\n"
+                      "با این کار کشورت عوض می‌شه ولی ⚠️ همه چیز از اول می‌ره:\n"
+                      "شهرها، روستاها، کارگاه‌ها، مردم، ارتش، اتحاد و پادشاهی — همه پاک می‌شن\n\n"
+                      "مطمئنی؟",
+                   InlineKeyboardMarkup([
+                       [InlineKeyboardButton("✅ بله، کشورم رو عوض کن", callback_data="cc:yes")],
+                       [InlineKeyboardButton("❌ نه، برگرد", callback_data="back")]]))
+        return
+
+    if d == "cc:yes":
+        nm = p.get("owner") or (q.from_user.first_name or "")
+        p.clear()
+        p.update(new_player())
+        p["owner"] = nm
+        DATA[str(uid)] = p
+        DIRTY.add(str(uid))
+        save_data()
+        await q.answer("همه چیز از اول شد — کشور جدیدت رو انتخاب کن", show_alert=True)
+        await show(q, "🌍 کشور جدیدت رو انتخاب کن:", country_kb())
         return
 
     if d == "people":
