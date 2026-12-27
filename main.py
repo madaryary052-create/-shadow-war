@@ -19,6 +19,7 @@ from telegram.ext import (
 from world import WORLD, ORDER
 from gamecore import *  # noqa
 from downloader import dl_info_cmd, dl_link_cmd
+import gamecore
 import rankcard
 
 DATA_FILE = "countries.json"
@@ -324,7 +325,7 @@ async def _avatar_bytes(context, uid):
 
 
 async def send_top_card(q, context, uid):
-    rows_raw = _ranked("income", 10)
+    rows_raw = gamecore._ranked("income", 10)
     rows_raw = [(u, pl) for u, pl in rows_raw if city_income(pl) > 0 or pl.get("built")]
     if not rows_raw:
         await show(q, "هنوز کسی بازی رو شروع نکرده 🏆",
