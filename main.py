@@ -2,6 +2,7 @@
 # Shadow Empire War Bot — نسخهٔ ۱۴ (۳۱ کشور، شهر، روستا، کارگاه، ارتش)
 # اجرا: pip install "python-telegram-bot>=21"  سپس  python main.py
 
+import asyncio
 import fcntl
 import json
 import os
@@ -17,6 +18,8 @@ from telegram.ext import (
 
 from world import WORLD, ORDER
 from gamecore import *  # noqa
+from downloader import dl_info_cmd, dl_link_cmd
+import rankcard
 
 DATA_FILE = "countries.json"
 PANELS_FILE = "panels.json"
@@ -306,6 +309,46 @@ def tax_kb(current):
 
 def esc(s):
     return _html.escape(str(s or ""))
+
+
+
+async def _avatar_bytes(context, uid):
+    try:
+        photos = await context.bot.get_user_profile_photos(int(uid), limit=1)
+        if photos and photos.total_count:
+            f = await context.bot.get_file(photos.photos[0][0].file_id)
+            return bytes(await f.download_as_bytearray())
+    except Exception:
+        pass
+    return None
+
+
+async def send_top_card(q, context, uid):
+    rows_raw = _ranked("income", 10)
+    rows_raw = [(u, pl) for u, pl in rows_raw if city_income(pl) > 0 or pl.get("built")]
+    if not rows_raw:
+        await show(q, "هنوز کسی بازی رو شروع نکرده 🏆",
+                   InlineKeyboardMarkup([[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        return
+    avs = await asyncio.gather(*[_avatar_bytes(context, u) for u, _ in rows_raw])
+    rows = []
+    for i, ((u, pl), av) in enumerate(zip(rows_raw, avs), 1):
+        name = pl.get("owner") or "بدون نام"
+        country = oldc(pl.get("country") or "")
+        sub = f"{country} · {len(pl.get('built') or [])} شهر"
+        rows.append({"i": i, "name": name, "sub": sub,
+                     "value": fmt(city_income(pl)), "avatar": av})
+    me = get_player(uid)
+    my_line = f"{me.get('owner') or 'تو'} — {fmt(city_income(me))} در ساعت"
+    buf = await asyncio.to_thread(rankcard.render_card, rows, my_line)
+    try:
+        await q.answer()
+    except Exception:
+        pass
+    await q.message.reply_photo(
+        photo=buf,
+        caption="🏆 برترین کشورها — بر اساس درآمد ساعتی",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("بازگشت", callback_data="back")]]))
 
 
 async def show(q, text, kb):
@@ -1036,9 +1079,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if d == "top":
-        await show(q, leaderboard_text(), InlineKeyboardMarkup(
-            [[InlineKeyboardButton("بازگشت", callback_data="back")]]))
         save_data()
+        await send_top_card(q, context, uid)
         return
 
     if d == "buyall":
@@ -1541,6 +1583,7 @@ def main():
     app.add_handler(CommandHandler("resetall", resetall_cmd))
     app.add_handler(CommandHandler("admin", admin_cmd))
     app.add_handler(CommandHandler("pay", pay_cmd))
+    app.add_handler(CommandHandler(["dl", "download"], dl_info_cmd))
     app.add_handler(MessageHandler(
         filters.TEXT & filters.Regex(r"^\s*انتقال\s+.+$") & filters.REPLY, pay_cmd))
     app.add_handler(MessageHandler(
@@ -1552,6 +1595,8 @@ def main():
         filters.TEXT & filters.Regex(r"^\s*[/]?(پلن)[\s.!؟]*$"), panel_cmd))
     app.add_handler(MessageHandler(
         filters.TEXT & filters.Regex(r"^\s*حمله\s*$") & filters.REPLY, attack_cmd))
+    app.add_handler(MessageHandler(
+        filters.TEXT & filters.Regex(r"https?://\S+"), dl_link_cmd))
     app.add_handler(CallbackQueryHandler(on_button))
     app.run_polling()
 
