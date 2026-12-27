@@ -22,6 +22,29 @@ from downloader import dl_info_cmd, dl_link_cmd
 import gamecore
 import rankcard
 
+# ---------------- دکمه‌های رنگی ----------------
+from telegram import InlineKeyboardButton as _IKB
+
+
+def IB(text, **kw):
+    """دکمه با رنگ خودکار: تایید/خرید سبز، لغو/حذف قرمز، بقیه آبی."""
+    style = None
+    if "url" not in kw and "web_app" not in kw:
+        t = str(text)
+        if any(k in t for k in ("✅", "تایید", "تأیید", "خرید", "قبول", "کد هدیه فعال")):
+            style = "success"
+        elif any(k in t for k in ("❌", "لغو", "🚫", "اخراج", "حذف", "تغییر کشور", "پاک")):
+            style = "danger"
+        else:
+            style = "primary"
+    if style:
+        try:
+            return _IKB(text, api_kwargs={"style": style}, **kw)
+        except TypeError:
+            pass
+    return _IKB(text, **kw)
+
+
 DATA_FILE = "countries.json"
 PANELS_FILE = "panels.json"
 GIFTS_FILE = "giftcodes.json"
@@ -111,7 +134,7 @@ def save_panels():
 def country_kb():
     rows, row = [], []
     for name in ORDER:
-        row.append(InlineKeyboardButton(f"{WORLD[name]['f']} {oldc(name)}",
+        row.append(IB(f"{WORLD[name]['f']} {oldc(name)}",
                                         callback_data=f"pick:{name}"))
         if len(row) == 2:
             rows.append(row)
@@ -134,37 +157,37 @@ def miniapp_url():
 
 def main_kb(private=False, is_owner=False):
     rows = [
-        [InlineKeyboardButton("🏙 شهرها", callback_data="cities"),
-         InlineKeyboardButton("🏭 کارگاه‌ها", callback_data="sources")],
-        [InlineKeyboardButton("⚔️ ارتش", callback_data="army"),
-         InlineKeyboardButton("💰 مالیات", callback_data="tax")],
-        [InlineKeyboardButton("🌍 سرزمین و جنگ", callback_data="war"),
-         InlineKeyboardButton("🏆 برترین‌ها", callback_data="top")],
-        [InlineKeyboardButton("👥 مردم سرزمین", callback_data="people"),
-         InlineKeyboardButton("🤝 اتحاد", callback_data="ally")],
-        [InlineKeyboardButton("🏠 خانه‌ها", callback_data="houses")],
-        [InlineKeyboardButton("⚙️ تنظیمات", callback_data="settings")],
+        [IB("🏙 شهرها", callback_data="cities"),
+         IB("🏭 کارگاه‌ها", callback_data="sources")],
+        [IB("⚔️ ارتش", callback_data="army"),
+         IB("💰 مالیات", callback_data="tax")],
+        [IB("🌍 سرزمین و جنگ", callback_data="war"),
+         IB("🏆 برترین‌ها", callback_data="top")],
+        [IB("👥 مردم سرزمین", callback_data="people"),
+         IB("🤝 اتحاد", callback_data="ally")],
+        [IB("🏠 خانه‌ها", callback_data="houses")],
+        [IB("⚙️ تنظیمات", callback_data="settings")],
     ]
     url = miniapp_url()
     top = []
     if url and private:
-        top.append(InlineKeyboardButton("📱 بازی کامل (مینی‌اپ)", web_app=WebAppInfo(url=url)))
+        top.append(IB("📱 بازی کامل (مینی‌اپ)", web_app=WebAppInfo(url=url)))
     elif url:
-        top.append(InlineKeyboardButton("📱 بازی کامل (مینی‌اپ)", url=url))
-    top.append(InlineKeyboardButton("📖 راهنما", url="https://t.me/Game1ion"))
+        top.append(IB("📱 بازی کامل (مینی‌اپ)", url=url))
+    top.append(IB("📖 راهنما", url="https://t.me/Game1ion"))
     rows.insert(0, top)
     if is_owner:
-        rows.append([InlineKeyboardButton("🛡 پنل مدیریت", callback_data="adminpanel")])
+        rows.append([IB("🛡 پنل مدیریت", callback_data="adminpanel")])
     return InlineKeyboardMarkup(rows)
 
 
 def settings_kb(p):
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✏️ تغییر نام", callback_data="rename"),
-         InlineKeyboardButton("🎁 کد هدیه", callback_data="gift")],
-        [InlineKeyboardButton("🔄 تغییر کشور", callback_data="chgcountry")],
-        [InlineKeyboardButton("🛒 خرید همه", callback_data="buyall")],
-        [InlineKeyboardButton("بازگشت", callback_data="back")],
+        [IB("✏️ تغییر نام", callback_data="rename"),
+         IB("🎁 کد هدیه", callback_data="gift")],
+        [IB("🔄 تغییر کشور", callback_data="chgcountry")],
+        [IB("🛒 خرید همه", callback_data="buyall")],
+        [IB("بازگشت", callback_data="back")],
     ])
 
 
@@ -172,27 +195,27 @@ def cities_kb(p):
     rows = []
     for i, (name, cost, inc) in enumerate(cities(p)):
         if i in p["built"]:
-            rows.append([InlineKeyboardButton(f"✅ {name} — روستاها", callback_data=f"vil:{i}")])
+            rows.append([IB(f"✅ {name} — روستاها", callback_data=f"vil:{i}")])
         elif city_locked(p, i):
-            rows.append([InlineKeyboardButton(
+            rows.append([IB(
                 f"🔒 {name} — {fmt(cost)} (قفل)", callback_data=f"build:{i}")])
         else:
-            rows.append([InlineKeyboardButton(
+            rows.append([IB(
                 f"🏙 {name} — {fmt(cost)} (ساعتی {fmt(inc)})", callback_data=f"build:{i}")])
-    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    rows.append([IB("بازگشت", callback_data="back")])
     return InlineKeyboardMarkup(rows)
 
 
 def villages_kb(p):
     rows = []
     if not p["built"]:
-        rows.append([InlineKeyboardButton("اول یک شهر بساز", callback_data="noop")])
+        rows.append([IB("اول یک شهر بساز", callback_data="noop")])
     for ci in p["built"]:
         name = cities(p)[ci][0]
         bought = len(p["villages"].get(str(ci), []))
         color = VILLAGE_COLORS[min(bought, 3)]
-        rows.append([InlineKeyboardButton(f"{color} {name}", callback_data=f"vil:{ci}")])
-    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+        rows.append([IB(f"{color} {name}", callback_data=f"vil:{ci}")])
+    rows.append([IB("بازگشت", callback_data="back")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -202,24 +225,24 @@ def city_villages_kb(p, ci):
     for vi in range(3):
         vn = village_info(p, ci, vi)[0]
         if vi in bought:
-            row.append(InlineKeyboardButton(f"🟩 {vn}", callback_data="noop"))
+            row.append(IB(f"🟩 {vn}", callback_data="noop"))
         else:
-            row.append(InlineKeyboardButton(vn, callback_data=f"buyvil:{ci}:{vi}"))
+            row.append(IB(vn, callback_data=f"buyvil:{ci}:{vi}"))
     rows.append(row)
-    rows.append([InlineKeyboardButton("بازگشت", callback_data="villages")])
+    rows.append([IB("بازگشت", callback_data="villages")])
     return InlineKeyboardMarkup(rows)
 
 
 def sources_kb(p):
     rows = []
     if not p["built"]:
-        rows.append([InlineKeyboardButton("اول یک شهر بساز", callback_data="noop")])
+        rows.append([IB("اول یک شهر بساز", callback_data="noop")])
     for ci in p["built"]:
         name = cities(p)[ci][0]
         total = sum(source_level(p, ci, si) for si in range(len(source_names(p))))
-        rows.append([InlineKeyboardButton(f"🏭 {name} (جمع لول {total})",
+        rows.append([IB(f"🏭 {name} (جمع لول {total})",
                                           callback_data=f"src:{ci}")])
-    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    rows.append([IB("بازگشت", callback_data="back")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -228,30 +251,30 @@ def city_sources_kb(p, ci):
     for si, sname in enumerate(source_names(p)):
         lvl = source_level(p, ci, si)
         if lvl >= SOURCE_MAX_LEVEL:
-            rows.append([InlineKeyboardButton(f"✅ {sname} — لول {SOURCE_MAX_LEVEL}",
+            rows.append([IB(f"✅ {sname} — لول {SOURCE_MAX_LEVEL}",
                                               callback_data="noop")])
         else:
-            rows.append([InlineKeyboardButton(
+            rows.append([IB(
                 f"⬆️ {sname} (لول {lvl} → {lvl + 1}) — {fmt(source_cost(lvl))}",
                 callback_data=f"up:{ci}:{si}")])
-    rows.append([InlineKeyboardButton("⏫ ارتقای کامل", callback_data=f"upall:{ci}")])
-    rows.append([InlineKeyboardButton("بازگشت", callback_data="sources")])
+    rows.append([IB("⏫ ارتقای کامل", callback_data=f"upall:{ci}")])
+    rows.append([IB("بازگشت", callback_data="sources")])
     return InlineKeyboardMarkup(rows)
 
 
 def houses_kb(p):
     rows = []
     for n in (5, 25, 50):
-        rows.append([InlineKeyboardButton(
+        rows.append([IB(
             f"🏠 خرید {n} خانه — {fmt(HOUSE_COST * n)}", callback_data=f"house:{n}")])
-    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    rows.append([IB("بازگشت", callback_data="back")])
     return InlineKeyboardMarkup(rows)
 
 
 def army_kb(p):
-    rows = [[InlineKeyboardButton("🧑‍🤝‍🧑 مردم ارتش", callback_data="roster")],
-            [InlineKeyboardButton("🏆 برترین‌های ارتش", callback_data="toparmy")],
-            [InlineKeyboardButton("بازگشت", callback_data="back")]]
+    rows = [[IB("🧑‍🤝‍🧑 مردم ارتش", callback_data="roster")],
+            [IB("🏆 برترین‌های ارتش", callback_data="toparmy")],
+            [IB("بازگشت", callback_data="back")]]
     return InlineKeyboardMarkup(rows)
 
 
@@ -270,10 +293,10 @@ def army_type_kb(p, t):
     rows = []
     for g in range(3):
         total = soldier_cost(t, g) * 3
-        rows.append([InlineKeyboardButton(
+        rows.append([IB(
             f"{GRADE_LABELS[t][g]} ×۳ — {fmt(total)} ({count_civs(p, g)} نفر داری)",
             callback_data=f"buy3:{t}:{g}")])
-    rows.append([InlineKeyboardButton("⬅️ برگشت", callback_data="army")])
+    rows.append([IB("⬅️ برگشت", callback_data="army")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -281,16 +304,16 @@ def elite_kb(p):
     rows = []
     for g, lbl in ((2, "🟣 افسانه‌ای"), (1, "🔵 کمیاب")):
         if count_civs(p, g) > 0:
-            rows.append([InlineKeyboardButton(f"{lbl} — {count_civs(p, g)} نفر → تبدیل",
+            rows.append([IB(f"{lbl} — {count_civs(p, g)} نفر → تبدیل",
                                               callback_data=f"eli:g:{g}")])
-    rows.append([InlineKeyboardButton("⬅️ برگشت", callback_data="army")])
+    rows.append([IB("⬅️ برگشت", callback_data="army")])
     return InlineKeyboardMarkup(rows)
 
 
 def elite_type_kb(p, g):
     lu = legend_units(p)
-    rows = [[InlineKeyboardButton(f"{SOLDIER_ICON[t]} {lu[t]}", callback_data=f"eli:set:{g}:{t}")] for t in range(4)]
-    rows.append([InlineKeyboardButton("⬅️ برگشت", callback_data="elite")])
+    rows = [[IB(f"{SOLDIER_ICON[t]} {lu[t]}", callback_data=f"eli:set:{g}:{t}")] for t in range(4)]
+    rows.append([IB("⬅️ برگشت", callback_data="elite")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -298,13 +321,13 @@ def tax_kb(current):
     rows, row = [], []
     for t in TAX_OPTIONS:
         mark = "✅ " if t == current else ""
-        row.append(InlineKeyboardButton(f"{mark}{t}%", callback_data=f"settax:{t}"))
+        row.append(IB(f"{mark}{t}%", callback_data=f"settax:{t}"))
         if len(row) == 3:
             rows.append(row)
             row = []
     if row:
         rows.append(row)
-    rows.append([InlineKeyboardButton("بازگشت", callback_data="back")])
+    rows.append([IB("بازگشت", callback_data="back")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -329,7 +352,7 @@ async def send_top_card(q, context, uid):
     rows_raw = [(u, pl) for u, pl in rows_raw if city_income(pl) > 0 or pl.get("built")]
     if not rows_raw:
         await show(q, "هنوز کسی بازی رو شروع نکرده 🏆",
-                   InlineKeyboardMarkup([[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+                   InlineKeyboardMarkup([[IB("بازگشت", callback_data="back")]]))
         return
     avs = await asyncio.gather(*[_avatar_bytes(context, u) for u, _ in rows_raw])
     rows = []
@@ -349,7 +372,7 @@ async def send_top_card(q, context, uid):
     await q.message.reply_photo(
         photo=buf,
         caption="🏆 برترین کشورها — بر اساس درآمد ساعتی",
-        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+        reply_markup=InlineKeyboardMarkup([[IB("بازگشت", callback_data="back")]]))
 
 
 async def show(q, text, kb):
@@ -420,16 +443,16 @@ def welcome_kb(private=True, is_owner=False):
     rows = []
     url = miniapp_url()
     if private and url:
-        rows.append([InlineKeyboardButton("📱 شروع بازی (مینی‌اپ)",
+        rows.append([IB("📱 شروع بازی (مینی‌اپ)",
                                           web_app=WebAppInfo(url=url))])
     elif url:
-        rows.append([InlineKeyboardButton("📱 شروع بازی (مینی‌اپ)", url=url)])
-    rows.append([InlineKeyboardButton("➕ افزودن من به گروه",
+        rows.append([IB("📱 شروع بازی (مینی‌اپ)", url=url)])
+    rows.append([IB("➕ افزودن من به گروه",
                                       url="https://t.me/ShadowEmpireWarBot?startgroup=true")])
-    rows.append([InlineKeyboardButton("🏰 کانال بازی", url="https://t.me/Game1ion")])
-    rows.append([InlineKeyboardButton("📖 راهنمای کامل", url="https://t.me/Game1ion")])
+    rows.append([IB("🏰 کانال بازی", url="https://t.me/Game1ion")])
+    rows.append([IB("📖 راهنمای کامل", url="https://t.me/Game1ion")])
     if is_owner:
-        rows.append([InlineKeyboardButton("🛡 پنل مدیریت", callback_data="adminpanel")])
+        rows.append([IB("🛡 پنل مدیریت", callback_data="adminpanel")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -761,20 +784,20 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         kb, row = [], []
         for kind, ref, nm, lab in items:
             icon = "🪖 " if kind == "s" else ("🔵 " if "کمیاب" in lab else "🟣 ")
-            row.append(InlineKeyboardButton(icon + nm, callback_data=f"ros:v:{kind}:{ref}"))
+            row.append(IB(icon + nm, callback_data=f"ros:v:{kind}:{ref}"))
             if len(row) == 2:
                 kb.append(row); row = []
         if row:
             kb.append(row)
         nav = []
         if page > 0:
-            nav.append(InlineKeyboardButton("⬅️ قبلی", callback_data=f"roster:p:{page - 1}"))
+            nav.append(IB("⬅️ قبلی", callback_data=f"roster:p:{page - 1}"))
         if page < pages - 1:
-            nav.append(InlineKeyboardButton("بعدی ➡️", callback_data=f"roster:p:{page + 1}"))
+            nav.append(IB("بعدی ➡️", callback_data=f"roster:p:{page + 1}"))
         if nav:
             kb.append(nav)
-        kb.append([InlineKeyboardButton("⚡ تبدیل همهٔ درجه‌دارها", callback_data="ros:all")])
-        kb.append([InlineKeyboardButton("بازگشت", callback_data="army")])
+        kb.append([IB("⚡ تبدیل همهٔ درجه‌دارها", callback_data="ros:all")])
+        kb.append([IB("بازگشت", callback_data="army")])
         await show(q, roster_text(p) + f"\nصفحهٔ {page + 1} از {pages}", InlineKeyboardMarkup(kb))
         return
 
@@ -783,16 +806,16 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         items, page, pages, total = people_simple_page(p, page)
         kb = []
         for ci, nm, lab in items:
-            kb.append([InlineKeyboardButton("🏠 " + nm, callback_data=f"ros:v:c:{ci}")])
+            kb.append([IB("🏠 " + nm, callback_data=f"ros:v:c:{ci}")])
         nav = []
         if page > 0:
-            nav.append(InlineKeyboardButton("⬅️ قبلی", callback_data=f"civl:p:{page - 1}"))
+            nav.append(IB("⬅️ قبلی", callback_data=f"civl:p:{page - 1}"))
         if page < pages - 1:
-            nav.append(InlineKeyboardButton("بعدی ➡️", callback_data=f"civl:p:{page + 1}"))
+            nav.append(IB("بعدی ➡️", callback_data=f"civl:p:{page + 1}"))
         if nav:
             kb.append(nav)
-        kb.append([InlineKeyboardButton("🪖 مردم ارتش", callback_data="roster"),
-                   InlineKeyboardButton("بازگشت", callback_data="army")])
+        kb.append([IB("🪖 مردم ارتش", callback_data="roster"),
+                   IB("بازگشت", callback_data="army")])
         await show(q, people_simple_text(p) + f"\nصفحهٔ {page + 1} از {pages}", InlineKeyboardMarkup(kb))
         return
 
@@ -834,9 +857,9 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                        f"قدرت: {soldier_power(e)}\n"
                        f"هزینهٔ ارتقا: {'MAX (۵)' if int(e[2]) >= MAX_UPGRADE else fmt(upgrade_cost(e))}")
                 kb = InlineKeyboardMarkup([
-                    [InlineKeyboardButton("⬆️ ارتقا (تا ۵)", callback_data=f"ros:up:s:{ref}")],
-                    [InlineKeyboardButton("❌ اخراج از ارتش", callback_data=f"ros:kick:s:{ref}")],
-                    [InlineKeyboardButton("⬅️ برگشت", callback_data="roster")]])
+                    [IB("⬆️ ارتقا (تا ۵)", callback_data=f"ros:up:s:{ref}")],
+                    [IB("❌ اخراج از ارتش", callback_data=f"ros:kick:s:{ref}")],
+                    [IB("⬅️ برگشت", callback_data="roster")]])
                 await show(q, txt, kb)
             elif kind == "c":
                 cv = civs(p)
@@ -845,12 +868,12 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if gr in (1, 2):
                     tag = "🔵 کمیاب" if gr == 1 else "🟣 افسانه‌ای"
                     await show(q, f"🏠 {nm}\n{tag} — آمادهٔ تبدیل به نظامی",
-                               InlineKeyboardMarkup([[InlineKeyboardButton(
+                               InlineKeyboardMarkup([[IB(
                                    "🔄 تبدیل به نظامی", callback_data=f"ros:mk:c:{ref}")],
-                                   [InlineKeyboardButton("⬅️ برگشت", callback_data="roster")]]))
+                                   [IB("⬅️ برگشت", callback_data="roster")]]))
                 else:
                     await show(q, f"🏠 {nm}\nمردم ساده — قابل تبدیل به سرباز نیست",
-                               InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ برگشت", callback_data="roster")]]))
+                               InlineKeyboardMarkup([[IB("⬅️ برگشت", callback_data="roster")]]))
         elif act_ == "up":
             msg = upgrade_soldier(p, ref)
             save_data()
@@ -885,8 +908,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if d == "war":
         await show(q, war_text(p), InlineKeyboardMarkup(
-            [[InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="war")],
-             [InlineKeyboardButton("بازگشت", callback_data="back")]]))
+            [[IB("🔄 به‌روزرسانی", callback_data="war")],
+             [IB("بازگشت", callback_data="back")]]))
         save_data()
         return
 
@@ -904,8 +927,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                       "شهرها، روستاها، کارگاه‌ها، مردم، ارتش، اتحاد و پادشاهی — همه پاک می‌شن\n\n"
                       "مطمئنی؟",
                    InlineKeyboardMarkup([
-                       [InlineKeyboardButton("✅ بله، کشورم رو عوض کن", callback_data="cc:yes")],
-                       [InlineKeyboardButton("❌ نه، برگرد", callback_data="back")]]))
+                       [IB("✅ بله، کشورم رو عوض کن", callback_data="cc:yes")],
+                       [IB("❌ نه، برگرد", callback_data="back")]]))
         return
 
     if d == "cc:yes":
@@ -980,7 +1003,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             info = _pair_info(src, src.get("owner") or "درخواست‌دهنده", p, p.get("owner") or "تو")
             await q.edit_message_text(
                 f"✅ قبول کردی — منتظر تأیید نهایی طرف مقابل\n\n{info}")
-            kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ تأیید نهایی اتحاد", callback_data=f"ally:fin:{uid}")]])
+            kb2 = InlineKeyboardMarkup([[IB("✅ تأیید نهایی اتحاد", callback_data=f"ally:fin:{uid}")]])
             try:
                 await context.bot.send_message(
                     chat_id=int(from_uid),
@@ -1024,8 +1047,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             txt = (f"🎉 مبارک باشه!\n\n💍 فرزندان دو کشور ازدواج کردن\n"
                    f"🏙 {name} ساخته شد\n📈 +{pct}% کمک از کشور هم‌پیمان")
             await show(q, txt, InlineKeyboardMarkup(
-                [[InlineKeyboardButton("🏙 دیدن پادشاهی جدید", callback_data="ally")],
-                 [InlineKeyboardButton("بازگشت", callback_data="back")]]))
+                [[IB("🏙 دیدن پادشاهی جدید", callback_data="ally")],
+                 [IB("بازگشت", callback_data="back")]]))
             try:
                 await context.bot.send_message(
                     chat_id=int(aid),
@@ -1075,13 +1098,22 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if d == "toparmy":
         await show(q, army_top_text(), InlineKeyboardMarkup(
-            [[InlineKeyboardButton("بازگشت", callback_data="army")]]))
+            [[IB("بازگشت", callback_data="army")]]))
         save_data()
         return
 
     if d == "top":
         save_data()
-        await send_top_card(q, context, uid)
+        try:
+            await send_top_card(q, context, uid)
+        except Exception as e:
+            print("top card error:", repr(e), flush=True)
+            try:
+                await q.answer("خطا: " + str(e)[:180], show_alert=True)
+            except Exception:
+                pass
+            await show(q, leaderboard_text(), InlineKeyboardMarkup(
+                [[IB("بازگشت", callback_data="back")]]))
         return
 
     if d == "buyall":
@@ -1125,7 +1157,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"شهرها: {len(p['built'])} از {len(cities(p))}\n"
                 f"درآمد ساعتی: {fmt(city_income(p))} سکه")
         await show(q, text, InlineKeyboardMarkup(
-            [[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+            [[IB("بازگشت", callback_data="back")]]))
         save_data()
         return
 
@@ -1138,21 +1170,21 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"درآمد روزانه: {fmt(city_income(p) * 24)} سکه\n"
                 f"قدرت ارتش: {army_power(p):,}")
         await show(q, text, InlineKeyboardMarkup(
-            [[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+            [[IB("بازگشت", callback_data="back")]]))
         save_data()
         return
 
     if d == "rename":
         await show(q, "✏️ برای عوض کردن اسمت این رو بفرست:\n/name اسمی که می‌خوای\n\n"
                        f"اسم فعلی: {p.get('owner') or 'بدون نام'}",
-                   InlineKeyboardMarkup([[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+                   InlineKeyboardMarkup([[IB("بازگشت", callback_data="back")]]))
         save_data()
         return
 
     if d == "gift":
         await show(q, "🎁 کد هدیه\nاگر کد هدیه داری بفرست:\n/code کدخودت\n\n"
                        "هر کد فقط یک بار برای هر نفر قابل استفاده‌ست.",
-                   InlineKeyboardMarkup([[InlineKeyboardButton("بازگشت", callback_data="back")]]))
+                   InlineKeyboardMarkup([[IB("بازگشت", callback_data="back")]]))
         save_data()
         return
 
@@ -1189,13 +1221,13 @@ async def admin_list(msg, page):
     kb = []
     for uid, owner, country, banned, bu in chunk:
         mark = "🚫 " if banned else ""
-        kb.append([InlineKeyboardButton(f"{mark}{owner} — {country}",
+        kb.append([IB(f"{mark}{owner} — {country}",
                                         callback_data=f"adm:v:{uid}")])
     nav = []
     if page > 0:
-        nav.append(InlineKeyboardButton("⬅️ قبلی", callback_data=f"adm:p:{page - 1}"))
+        nav.append(IB("⬅️ قبلی", callback_data=f"adm:p:{page - 1}"))
     if page < pages - 1:
-        nav.append(InlineKeyboardButton("بعدی ➡️", callback_data=f"adm:p:{page + 1}"))
+        nav.append(IB("بعدی ➡️", callback_data=f"adm:p:{page + 1}"))
     if nav:
         kb.append(nav)
     text = f"👥 بازیکن‌ها: {total}\nصفحهٔ {page + 1} از {pages}\nروی اسم بزن تا پروفایل باز شه:"
@@ -1215,13 +1247,13 @@ async def admin_view(q, uid):
                         f'👤 <a href="tg://user?id={uid}">{who}</a>', 1)
     text = "🛡 پروفایل بازیکن\n\n" + prof
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("👤 پروفایل تلگرام", url=f"tg://user?id={uid}")],
-        [InlineKeyboardButton("🚫 بن دائم", callback_data=f"adm:b:{uid}:0"),
-         InlineKeyboardButton("🚫 بن ۱ روز", callback_data=f"adm:b:{uid}:1")],
-        [InlineKeyboardButton("🚫 بن ۷ روز", callback_data=f"adm:b:{uid}:7"),
-         InlineKeyboardButton("🚫 بن ۳۰ روز", callback_data=f"adm:b:{uid}:30")],
-        [InlineKeyboardButton("✅ رفع بن", callback_data=f"adm:u:{uid}")],
-        [InlineKeyboardButton("⬅️ برگشت", callback_data="adm:p:0")],
+        [IB("👤 پروفایل تلگرام", url=f"tg://user?id={uid}")],
+        [IB("🚫 بن دائم", callback_data=f"adm:b:{uid}:0"),
+         IB("🚫 بن ۱ روز", callback_data=f"adm:b:{uid}:1")],
+        [IB("🚫 بن ۷ روز", callback_data=f"adm:b:{uid}:7"),
+         IB("🚫 بن ۳۰ روز", callback_data=f"adm:b:{uid}:30")],
+        [IB("✅ رفع بن", callback_data=f"adm:u:{uid}")],
+        [IB("⬅️ برگشت", callback_data="adm:p:0")],
     ])
     try:
         await q.edit_message_text(text, reply_markup=kb, parse_mode="HTML")
@@ -1293,11 +1325,11 @@ def ally_text(p):
 def ally_kb(p):
     rows = []
     if p.get("ally"):
-        rows.append([InlineKeyboardButton("🤝 همکاری برای حمله", callback_data="ally:coop")])
-        rows.append([InlineKeyboardButton("💍 ازدواج فرزندان", callback_data="ally:marry")])
-        rows.append([InlineKeyboardButton("❌ لغو اتحاد", callback_data="ally:break")])
-    rows.append([InlineKeyboardButton("🔄 به‌روزرسانی", callback_data="ally"),
-                 InlineKeyboardButton("بازگشت", callback_data="back")])
+        rows.append([IB("🤝 همکاری برای حمله", callback_data="ally:coop")])
+        rows.append([IB("💍 ازدواج فرزندان", callback_data="ally:marry")])
+        rows.append([IB("❌ لغو اتحاد", callback_data="ally:break")])
+    rows.append([IB("🔄 به‌روزرسانی", callback_data="ally"),
+                 IB("بازگشت", callback_data="back")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -1336,8 +1368,8 @@ async def ally_reply_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     tn = target.first_name or "کاربر"
     info = _pair_info(p, nm, t, tn)
     kb = InlineKeyboardMarkup([[
-        InlineKeyboardButton("✅ قبول اتحاد", callback_data=f"ally:ok:{uid}"),
-        InlineKeyboardButton("❌ رد", callback_data=f"ally:no:{uid}")]])
+        IB("✅ قبول اتحاد", callback_data=f"ally:ok:{uid}"),
+        IB("❌ رد", callback_data=f"ally:no:{uid}")]])
     try:
         await context.bot.send_message(
             chat_id=target.id,
@@ -1374,8 +1406,8 @@ async def coop_reply_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     nm = update.effective_user.first_name or "هم‌پیمان تو"
     kb = InlineKeyboardMarkup([[
-        InlineKeyboardButton("✅ قبول همکاری", callback_data=f"coop:ok:{uid}:{target.id}"),
-        InlineKeyboardButton("❌ رد", callback_data=f"coop:no")]])
+        IB("✅ قبول همکاری", callback_data=f"coop:ok:{uid}:{target.id}"),
+        IB("❌ رد", callback_data=f"coop:no")]])
     try:
         await context.bot.send_message(
             chat_id=int(aid),
